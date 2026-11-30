@@ -47,6 +47,13 @@
 
 **Listo cuando:** una sesión con un EmotiBit real queda en la nube completa, con eventos, y se abre con el DataParser oficial de EmotiBit.
 
+**Estado al 30-11-2026:**
+- Hecho: protocolo validado con el EmotiBit real; grabación robusta; marcadores y contexto; listado de sesiones en la web; `raw.csv` abre en el DataParser oficial.
+- Hecho: **exportación del dataset** desde la web (investigadores y admin), con las señales separadas como el DataParser, y **auditoría** de descargas (solo admin).
+- Pendiente (lo define la gerencia del proyecto): pruebas con movimiento y estímulos, y prueba de estabilidad y batería de 15 minutos.
+- iOS: aviso para volver a la app cuando queda en segundo plano durante una grabación (hecho 30-11; la prueba en el iPhone queda para la ronda final de pruebas; horarios fijos 0/2/4 min, configurables a futuro si la gerencia lo pide). Pendiente: evaluar el respaldo en la tarjeta SD del EmotiBit.
+- Mejora futura: descargas servidas desde Cloud Functions para que la auditoría no se pueda saltar (requiere plan pagado), y acceso automatizado para el equipo de IA si el volumen crece.
+
 ## Fase 2: Modo Niño y estrategias
 **Objetivo:** la parte de la app que usa el NNA y el ciclo de estrategias.
 

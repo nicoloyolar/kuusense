@@ -18,7 +18,7 @@ Read before structural work: `docs/REQUISITOS.md` (requirements, decisions, open
 - `shared/kuusense_ui`: Flutter theme, logo, brand assets and form validators shared by both apps.
 - App code is organized by feature: `apps/*/lib/features/<feature>/`.
 - `apps/mobile`: depends on `emotibit` + `kuusense_firebase` + `kuusense_ui`. State in controllers; screens stay thin.
-- `apps/web`: depends on `kuusense_firebase` + `kuusense_ui` (never on `emotibit`).
+- `apps/web`: depends on `kuusense_firebase` + `kuusense_ui`, and on `emotibit` only through `package:emotibit/format.dart` (file formats, no `dart:io`, never the device host). `format.dart` must never export anything that imports `dart:io`.
 - `tools/emotibit_cli`: terminal tool (`scan`, `monitor`, `record`, `analyze`, `simulate`) that depends on `emotibit` only.
 - Dart pub workspace: run `flutter pub get` at the repo root.
 
@@ -35,4 +35,5 @@ Read before structural work: `docs/REQUISITOS.md` (requirements, decisions, open
 - Never store high-frequency samples in Firestore. Raw data goes to Storage.
 - Children's data is sensitive health data of minors: minimize and pseudonymize, and never add personal fields without explicit approval.
 - Never commit `recordings/` (physiological data).
+- Every web download of research data is written to `auditLog` first (`KuusenseRepository.logAudit`); new download paths must do the same.
 - Protocol facts marked "no verificado" in `docs/ARCHITECTURE.md` must be confirmed with real hardware before relying on them.

@@ -1,0 +1,152 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:archive/archive.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:kuusense_firebase/kuusense_firebase.dart';
+import 'package:kuusense_web/features/export/dataset_export.dart';
+
+void main() {
+  final start = DateTime(2026, 11, 26, 15, 30).millisecondsSinceEpoch;
+  final child = Child.fromMap('c1', {
+    'code': 'N-WFAM',
+    'birthYear': 2018,
+    'dunnQuadrant': 'seeking',
+    'ownerUid': 'alice',
+    'tutorUids': ['alice'],
+    'consentConfirmedAtMs': 1,
+    'createdAtMs': 1,
+  });
+  RecordingSession session({String id = 'abcdef123', bool withFiles = true}) =>
+      RecordingSession.fromMap(id, {
+        'childId': 'c1',
+        'deviceId': 'MD-V7-0000829',
+        'createdByUid': 'alice',
+        'startedAtMs': start,
+        'endedAtMs': start + 60000,
+        'status': 'uploaded',
+        'endReason': 'stopped',
+        'files': withFiles
+            ? {
+                'raw.csv': 'p/raw.csv',
+                'sync.csv': 'p/sync.csv',
+                'signals.csv': 'p/signals.csv',
+              }
+            : {},
+        'context': {
+          'place': 'home',
+          'activity': 'rest',
+          'present': ['family'],
+          'comment': 'Sensor en el dedo, "tranquilo"',
+        },
+        'events': [
+          {'atMs': start + 2000, 'kind': 'crying'},
+          {'atMs': start + 1000, 'kind': 'note', 'note': 'ruido, afuera'},
+        ],
+        'gaps': [
+          {'fromMs': start + 10000, 'toMs': start + 15000},
+        ],
+        'stats': {'lossPercent': 0.5},
+      });
+
+  final files = {
+    'p/raw.csv': '1000,1,2,EA,1,100,0.5,0.6\n1000,2,1,HR,1,100,70\n',
+    'p/sync.csv': 'host_epoch_ms,device_ms\n$start,1000\n',
+    'p/signals.csv':
+        'host_epoch_ms,heart_rate,eda,temperature,motion,battery\n',
+  };
+  final fetched = <String>[];
+  Future<Uint8List?> fetch(String path) async {
+    fetched.add(path);
+    final f = files[path];
+    return f == null ? null : utf8.encode(f);
+  }
+
+  Map<String, String> unzip(Uint8List bytes) => {
+    for (final f in ZipDecoder().decodeBytes(bytes))
+      if (f.isFile) f.name: utf8.decode(f.content),
+  };
+
+  test(
+    'builds the dataset ZIP with index files and one folder per session',
+    () async {
+      final exporter = DatasetExporter(
+        fetch: fetch,
+        clock: () => DateTime(2026, 11, 30, 10, 5),
+      );
+      final zip = unzip(
+        await exporter.build(
+          sessions: [session()],
+          children: {'c1': child},
+          content: const ExportContent(),
+        ),
+      );
+      const root = 'kuusense_dataset_2026-11-30_10-05';
+      const dir = '$root/N-WFAM/2026-11-26_15-30_abcdef';
+      expect(
+        zip.keys,
+        containsAll([
+          '$root/LEEME.txt',
+          '$root/sesiones.csv',
+          '$root/conductas.csv',
+          '$root/cortes.csv',
+          '$dir/eventos.csv',
+          '$dir/raw.csv',
+          '$dir/sync.csv',
+          '$dir/resumen_por_segundo.csv',
+          '$dir/senales/EA.csv',
+          '$dir/senales/HR.csv',
+        ]),
+      );
+      // Originals are byte-identical.
+      expect(zip['$dir/raw.csv'], files['p/raw.csv']);
+      expect(zip['$dir/senales/EA.csv']!.trim().split('\n'), hasLength(3));
+
+      final sessions = zip['$root/sesiones.csv']!.trim().split('\n');
+      expect(sessions, hasLength(2));
+      expect(sessions[1], startsWith('N-WFAM,2018,seeking,abcdef123,'));
+      expect(sessions[1], contains('"Sensor en el dedo, ""tranquilo"""'));
+      expect(sessions[1], contains(',home,rest,family,'));
+
+      // Events sorted by time; text with commas is quoted.
+      final events = zip['$root/conductas.csv']!.trim().split('\n');
+      expect(events[1], contains(',1.0,note,Nota,"ruido, afuera"'));
+      expect(events[2], contains(',2.0,crying,Llanto,'));
+      expect(
+        zip['$root/cortes.csv']!.trim().split('\n')[1],
+        'N-WFAM,abcdef123,${start + 10000},${start + 15000},5',
+      );
+    },
+  );
+
+  test('downloads only the files the chosen content needs', () async {
+    fetched.clear();
+    final zip = unzip(
+      await DatasetExporter(fetch: fetch).build(
+        sessions: [session()],
+        children: {'c1': child},
+        content: const ExportContent(signals: false, originals: false),
+      ),
+    );
+    expect(fetched, ['p/signals.csv']);
+    expect(zip.keys.where((k) => k.endsWith('raw.csv')), isEmpty);
+  });
+
+  test('never writes tutor or child names', () async {
+    final zip = unzip(
+      await DatasetExporter(fetch: fetch).build(
+        sessions: [session()],
+        children: {'c1': child},
+        content: const ExportContent(),
+      ),
+    );
+    for (final text in zip.values) {
+      expect(text, isNot(contains('alice')));
+    }
+  });
+
+  test('only uploaded sessions with raw data are exportable', () {
+    expect(isExportable(session()), isTrue);
+    expect(isExportable(session(withFiles: false)), isFalse);
+  });
+}

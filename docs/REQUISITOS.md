@@ -136,6 +136,9 @@ Meta de calidad: al menos 90 % de datos válidos por sesión en la Fase 1 CORFO 
 | 26-11-2026 | Mantenedor de investigadores en la web: el admin crea investigadores (reciben un correo para crear su contraseña), edita su nombre y los desactiva. Un investigador desactivado pierde el acceso a la plataforma y a los datos. Nadie se elimina desde las apps: tutores e investigadores se desactivan; los admins se gestionan solo con herramientas de administración. |
 | 26-11-2026 | Los tutores que comparten un NNA se ven entre sí en la app (nombre, tipo y foto, nunca el correo), en la hoja "Tutores" del NNA. El responsable puede desvincular a los demás desde ahí. |
 | 26-11-2026 | Se eliminan los datos demo. Los NNA solo se crean desde las apps; la importación desde la terminal solo agrega sesiones a un NNA existente. |
+| 30-11-2026 | El equipo de IA obtiene los datos por su cuenta: cada persona autorizada tiene una cuenta de investigador y descarga el dataset desde la web (sección Exportar), en un ZIP con un archivo por señal (formato del DataParser), los originales del EmotiBit, las conductas, los cortes y un LEEME. No hay un formato exigido; se usa CSV. |
+| 30-11-2026 | Todos los investigadores ven todos los NNA y sus sesiones (siempre seudónimos). |
+| 30-11-2026 | Auditoría: cada descarga de datos (archivo suelto o exportación) queda registrada con quién, cuándo y qué. Solo el admin la ve, en una sección aparte, y nadie la puede editar ni borrar. |
 
 ## 7. Preguntas abiertas para la clienta
 

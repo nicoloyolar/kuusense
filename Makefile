@@ -123,6 +123,7 @@ test-protocol:
 test-apps:
 	cd packages/kuusense_firebase && flutter test
 	cd apps/mobile && flutter test
+	cd apps/web && flutter test
 
 # End-to-end tutor flow on a simulator, against running emulators (make emulators).
 e2e:

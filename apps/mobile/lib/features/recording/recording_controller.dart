@@ -3,10 +3,12 @@ import 'dart:collection';
 
 import 'package:emotibit/emotibit.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:kuusense_firebase/kuusense_firebase.dart';
 
 import 'background_recording.dart';
 import 'device_scanner.dart';
+import 'pause_reminders.dart';
 import 'session_upload_queue.dart';
 
 export 'session_upload_queue.dart' show UploadState;
@@ -16,6 +18,8 @@ export 'session_upload_queue.dart' show UploadState;
 class RecordingController extends ChangeNotifier {
   RecordingController(this.repo) : uploads = SessionUploadQueue(repo) {
     uploads.addListener(notifyListeners);
+    // Leftovers from an app that iOS closed while a recording was paused.
+    if (_isIOS) PauseReminders.cancel();
   }
 
   final KuusenseRepository repo;
@@ -124,6 +128,7 @@ class RecordingController extends ChangeNotifier {
   void _beginReconnect() {
     if (_gapStart != null) return;
     _gapStart = DateTime.now();
+    _gapFrom = gapStartFor(_gapStart!, hiddenAt: _hiddenAt, shownAt: _shownAt);
     _recorder?.mark('gap_start');
     BackgroundRecording.status('Reconectando con el EmotiBit…');
     _reconnectLoop(++_reconnectRun);
@@ -174,9 +179,10 @@ class RecordingController extends ChangeNotifier {
   }
 
   void _endGap() {
-    final start = _gapStart;
+    final start = _gapFrom ?? _gapStart;
     if (start == null) return;
     _gapStart = null;
+    _gapFrom = null;
     _recorder?.mark('gap_end');
     if (_gaps.length < SessionGap.maxPerSession) {
       _gaps.add(
@@ -189,7 +195,66 @@ class RecordingController extends ChangeNotifier {
     _saveMeta();
   }
 
+  /// Start of the missing data, when it is earlier than [_gapStart]
+  /// (the app was in the background).
+  DateTime? _gapFrom;
+
+  /// When the drop is noticed while the app is in the background, or just
+  /// after it came back, the data really stopped when it left the screen
+  /// (iOS suspends the app and the EmotiBit stream with it).
+  @visibleForTesting
+  static DateTime gapStartFor(
+    DateTime noticed, {
+    DateTime? hiddenAt,
+    DateTime? shownAt,
+  }) {
+    if (hiddenAt == null || hiddenAt.isAfter(noticed)) return noticed;
+    final stillHidden = shownAt == null || shownAt.isBefore(hiddenAt);
+    if (stillHidden || noticed.difference(shownAt) <= _backgroundDropWindow) {
+      return hiddenAt;
+    }
+    return noticed;
+  }
+
+  static const _backgroundDropWindow = Duration(seconds: 30);
+
   String? deviceLostMessage;
+
+  // ---------------------------------------------------------------- background (iOS)
+  static bool get _isIOS => defaultTargetPlatform == TargetPlatform.iOS;
+  AppLifecycleListener? _lifecycle;
+  DateTime? _hiddenAt;
+  DateTime? _shownAt;
+
+  /// iOS stops the recording while the app is not on screen, so the tutor
+  /// is reminded to come back (see [PauseReminders]) and the pause is
+  /// marked in events.csv.
+  void _watchBackground() {
+    _hiddenAt = null;
+    _shownAt = null;
+    if (!_isIOS) return;
+    PauseReminders.requestPermission();
+    _lifecycle ??= AppLifecycleListener(
+      onHide: () {
+        if (!isRecording) return;
+        _hiddenAt = DateTime.now();
+        _recorder?.mark('app_background');
+        PauseReminders.schedule();
+      },
+      onShow: () {
+        PauseReminders.cancel();
+        if (!isRecording || _hiddenAt == null) return;
+        _shownAt = DateTime.now();
+        _recorder?.mark('app_foreground');
+      },
+    );
+  }
+
+  void _unwatchBackground() {
+    _lifecycle?.dispose();
+    _lifecycle = null;
+    if (_isIOS) PauseReminders.cancel();
+  }
 
   // ---------------------------------------------------------------- live values
   static const plotSamples = 250;
@@ -269,6 +334,7 @@ class RecordingController extends ChangeNotifier {
     await _saveMeta();
     _liveTimer = Timer.periodic(const Duration(seconds: 2), (_) => _pushLive());
     await BackgroundRecording.begin();
+    _watchBackground();
     notifyListeners();
   }
 
@@ -364,6 +430,7 @@ class RecordingController extends ChangeNotifier {
     await _saveMeta();
     uploads.activeSessionId = null;
     await BackgroundRecording.end();
+    _unwatchBackground();
     if (reason == SessionEndReason.deviceLost) {
       deviceLostMessage =
           'El EmotiBit no volvió en ${reconnectWindow.inMinutes} minutos. '
@@ -383,6 +450,7 @@ class RecordingController extends ChangeNotifier {
   @override
   void dispose() {
     _reconnectRun++;
+    _lifecycle?.dispose();
     _uiTimer?.cancel();
     _liveTimer?.cancel();
     connection?.close();

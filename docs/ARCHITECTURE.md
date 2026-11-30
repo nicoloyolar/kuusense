@@ -32,12 +32,13 @@ apps/mobile ──┬──▶ packages/kuusense_firebase ──▶ packages/kuu
               ├──▶ packages/emotibit
               └──▶ shared/kuusense_ui
 apps/web ─────┬──▶ packages/kuusense_firebase ──▶ packages/kuusense_models
+              ├──▶ packages/emotibit (solo format.dart: lectura de archivos)
               └──▶ shared/kuusense_ui
 tools/emotibit_cli ▶ packages/emotibit
 ```
 
 - **`packages/emotibit` no sabe nada de Firebase, de la app ni de Flutter.** Solo habla con el dispositivo. Por eso lo usan igual la app móvil, la herramienta de terminal y los tests, y sirve también en un computador de captura de laboratorio.
-- **La web no depende de `emotibit`**: nunca habla directo con el dispositivo.
+- **La web solo usa `package:emotibit/format.dart`**: lectura de archivos (paquetes, tipos de señal, separación de `raw.csv` por señal). Esa biblioteca no importa `dart:io` y nunca se conecta al dispositivo. La web jamás importa `package:emotibit/emotibit.dart`.
 - **Identidad visual:** las apps no escriben colores ni tamaños a mano. Todo sale de `shared/design/tokens.json` (ver [shared/README.md](../shared/README.md)).
 - **Autenticación:** las pantallas dependen de la interfaz `AuthService`. Integrar Firebase Auth es implementar esa interfaz. Hoy las apps usan `NotConfiguredAuthService`, que responde "aún no disponible".
 - **Organización de las apps:** cada funcionalidad vive en `lib/features/<nombre>/` (por ejemplo `features/auth/`).
@@ -87,13 +88,17 @@ Verificado contra el firmware oficial (`EmotiBit_FeatherWing/EmotiBitWiFi.cpp`, 
 - **Pérdida de paquetes:** 0,5 a 0,8 % cerca del router.
 - **EDA sin contacto:** si los electrodos no tocan la piel, `EA` queda fija en ~0,0302 µS (`EL` saturado). En la parte superior del brazo no hubo contacto; en la yema del dedo índice sí.
 
-**No verificado todavía:** la estabilidad en sesiones de 15 minutos, la pérdida de paquetes con movimiento o lejos del router, la respuesta de la EDA a un estímulo y que el `raw.csv` abra en el DataParser oficial.
+**No verificado todavía:** la estabilidad en sesiones de 15 minutos, la pérdida de paquetes con movimiento o lejos del router y la respuesta de la EDA a un estímulo.
+
+**Verificado:** el `raw.csv` de la primera sesión real (25-11-2026) abre en el DataParser oficial (v1.16.24).
 
 ### Formato de una sesión grabada
 - `raw.csv`: líneas tal cual las envía el EmotiBit, compatibles con el **EmotiBit DataParser** oficial.
 - `sync.csv`: pares `host_epoch_ms,device_ms` (~1/s) para pasar el reloj del dispositivo (ms desde el encendido) a hora real.
-- `events.csv`: eventos marcados durante la sesión, con la hora del teléfono y la del dispositivo. Guarda el id de la conducta (`crisisStart`, `note:texto`); un error se corrige con una línea `undo:<id>`, sin borrar. Los cortes de conexión quedan como `gap_start` y `gap_end`.
+- `events.csv`: eventos marcados durante la sesión, con la hora del teléfono y la del dispositivo. Guarda el id de la conducta (`crisisStart`, `note:texto`); un error se corrige con una línea `undo:<id>`, sin borrar. Los cortes de conexión quedan como `gap_start` y `gap_end`. En iOS, las salidas de la app durante la grabación quedan como `app_background` y `app_foreground`; si el EmotiBit se corta por eso, el tramo sin datos (`gaps`) parte desde `app_background`.
+- **Aviso de pausa (solo iOS):** iOS suspende la app en segundo plano y la grabación se detiene. Al salir de la app durante una grabación, el teléfono programa avisos locales (a los 0, 2 y 4 minutos) para volver; se cancelan al volver o al detener la grabación. No incluyen el nombre del NNA porque se ven en la pantalla bloqueada. Lado Dart: `apps/mobile/lib/features/recording/pause_reminders.dart`; lado nativo: `PauseReminders` en `ios/Runner/AppDelegate.swift`. Android no lo necesita (servicio en primer plano).
 - `signals.csv`: resumen de un valor por segundo (frecuencia cardíaca, EDA, temperatura de la piel, intensidad de movimiento y batería) para los gráficos de la web. Lo genera el grabador al terminar, o `emotibit preview <carpeta>` para una grabación existente. Las cifras de toda la sesión (rango de cada señal, respuestas de EDA, pérdida de paquetes y batería) van en el campo `stats` de la sesión en Firestore.
+- **Separación por señal** (`splitRawByTag` en `packages/emotibit/lib/src/split.dart`): convierte `raw.csv` en un archivo por señal con el mismo formato que el DataParser oficial (`LocalTimestamp,EmotiBitTimestamp,PacketNumber,DataLength,TypeTag,ProtocolVersion,DataReliability,<valor>`), una fila por muestra. Las muestras de un paquete se reparten desde el paquete anterior, igual que el DataParser. La hora real sale de los intercambios RD→TU registrados en `raw.csv` (punto medio del viaje de ida y vuelta, recta ajustada por época de reinicio); sin ellos usa `sync.csv`. Comparado con el DataParser en la sesión del 25-11: valores y hora del dispositivo idénticos, hora real a 5 ms como máximo. `dart run tool/compare_dataparser.dart <carpeta>` repite la comparación.
 - `session.json` (solo en el teléfono, no se sube): metadatos para la cola de subida y para recuperar la sesión si la app se cierra a mitad de la grabación.
 - El documento de la sesión guarda `endReason` (`stopped`: la detuvo el tutor; `deviceLost`: el EmotiBit no volvió; `appClosed`: la app se cerró y la sesión se recuperó al abrirla) y `gaps` (tramos sin datos, `{fromMs, toMs}` en hora del teléfono). Si `endReason` no es `stopped`, la sesión se muestra como incompleta.
 - El documento de la sesión en Firestore guarda además el contexto (`context`: lugar, actividad, tipos de tutor presentes) y la lista de eventos (`events`), para verlos en vivo y filtrar el dataset.
@@ -121,6 +126,7 @@ Definido en `packages/kuusense_models/lib/src/models.dart`.
 | `children/{id}/private/profile` | **Parte privada:** apodo, avatar predefinido (sin fotos) y fecha de nacimiento completa (`AAAA-MM-DD`, opcional en registros antiguos). La parte de investigación solo tiene el año | Tutores vinculados y admin (nunca investigadores) |
 | `children/{id}/sessions/{id}` | Metadatos de cada grabación | Tutores vinculados y staff |
 | `invites/{código}` | Código de invitación de 6 caracteres, válido por 48 h y de un solo uso | Se consulta por código exacto, nunca se lista |
+| `auditLog/{id}` | Registro de acceso a datos: quién (`actorUid`), cuándo, acción (`downloadFile` o `exportDataset`), sesiones (`childId/sessionId`), archivos o contenido y un resumen de filtros. Solo se agregan entradas | Lo escribe cualquier staff activo a su nombre; lo lee solo el admin. Nadie lo edita ni lo borra |
 
 **Sesiones de inicio:** en la app móvil la sesión del tutor se mantiene hasta que cierra sesión. En la plataforma web la sesión **nunca persiste**: dura mientras la pestaña está abierta (sobrevive a recargar la página) y termina al cerrar la pestaña o el navegador.
 
@@ -137,6 +143,8 @@ Definido en `packages/kuusense_models/lib/src/models.dart`.
 - Los investigadores leen la parte de investigación y todas las sesiones, pero nunca la parte privada ni los datos de los tutores. No modifican nada.
 - La foto de perfil del tutor (JPEG o PNG, menos de 2 MB, unos 512 px) la sube, cambia o quita el propio tutor. La ven él, el admin y los otros tutores activos (los que comparten un NNA la encuentran en su tarjeta pública). Nunca los investigadores. Los NNA no tienen fotos, solo avatares predefinidos.
 - Solo el teléfono que grabó una sesión sube sus archivos. Los datos crudos solo los descarga el staff.
+- **Exportación del dataset** (web, sección Exportar, investigadores y admin): filtra las sesiones subidas (NNA, período, duración mínima, pérdida de datos, incompletas) y arma un ZIP en el navegador, sin servicios adicionales: `LEEME.txt`, `sesiones.csv`, `conductas.csv`, `cortes.csv` y una carpeta por sesión (`<código NNA>/<fecha_hora>_<id>/`) con `eventos.csv`, `senales/<TAG>.csv`, `raw.csv`, `sync.csv` y `resumen_por_segundo.csv` según lo elegido. Solo datos seudónimos. Código en `apps/web/lib/features/export/`.
+- **Auditoría** (web, sección Auditoría, solo admin): cada exportación y cada descarga de un archivo suelto se registra en `auditLog` **antes** de descargar; si no se puede registrar, no se descarga. Límite: lo escribe la propia web, así que alguien con conocimientos técnicos podría descargar archivos de Storage sin pasar por el registro. Para hacerlo infalible habría que servir las descargas desde Cloud Functions (plan pagado).
 - Las sesiones no se borran desde las apps. La eliminación queda sujeta a la política de retención, que se implementará con herramientas de administración.
 
 ## Limitaciones conocidas

@@ -33,6 +33,9 @@ dependencies:
     sdk: flutter
   kuusense_firebase:
     path: ../../packages/kuusense_firebase
+  # File formats only (package:emotibit/format.dart), never the device host.
+  emotibit:
+    path: ../../packages/emotibit
   kuusense_ui:
     path: ../../shared/kuusense_ui
 
@@ -41,6 +44,8 @@ dependencies:
   cupertino_icons: ^1.0.8
   firebase_auth: ^7.1.0
   url_launcher: ^6.3.3
+  archive: ^4.0.7
+  web: ^1.1.1
 
 dev_dependencies:
   flutter_test:

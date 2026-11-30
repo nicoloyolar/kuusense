@@ -7,7 +7,7 @@ import {
   initializeTestEnvironment,
 } from '@firebase/rules-unit-testing';
 import {
-  arrayRemove, arrayUnion, collection, collectionGroup, deleteDoc, doc, getDoc, getDocs,
+  addDoc, arrayRemove, arrayUnion, collection, collectionGroup, deleteDoc, doc, getDoc, getDocs,
   query, setDoc, updateDoc, where, writeBatch,
 } from 'firebase/firestore';
 import { ref, uploadString, getBytes, deleteObject } from 'firebase/storage';
@@ -593,5 +593,53 @@ describe('session comments', () => {
       context: { comment: 'x'.repeat(501) },
     }));
     await assertFails(updateDoc(sessionRef(alice()), { context: { comment: 42 } }));
+  });
+});
+
+describe('audit log', () => {
+  const entry = (uid, over = {}) => ({
+    actorUid: uid, atMs: Date.now(), action: 'exportDataset',
+    sessions: ['c1/s1'], files: ['raw.csv'], summary: '1 sesión', ...over,
+  });
+  const log = (ctx) => collection(ctx.firestore(), 'auditLog');
+  const seed = async () => {
+    let id;
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      id = (await addDoc(log(ctx), entry('dave'))).id;
+    });
+    return id;
+  };
+
+  test('active staff append entries in their own name', async () => {
+    await assertSucceeds(addDoc(log(dave()), entry('dave')));
+    await assertSucceeds(addDoc(log(frank()), entry('frank', { action: 'downloadFile' })));
+    await assertFails(addDoc(log(dave()), entry('frank')));
+    await assertFails(addDoc(log(hugo()), entry('hugo')));
+  });
+  test('tutors and other accounts cannot write entries', async () => {
+    await assertFails(addDoc(log(alice()), entry('alice')));
+    await assertFails(addDoc(log(eve()), entry('eve')));
+  });
+  test('entries carry the current time and a valid shape', async () => {
+    await assertFails(addDoc(log(dave()), entry('dave', { atMs: Date.now() - HOUR })));
+    await assertFails(addDoc(log(dave()), entry('dave', { action: 'delete' })));
+    await assertFails(addDoc(log(dave()), entry('dave', { sessions: [] })));
+    await assertFails(addDoc(log(dave()), entry('dave', { sessions: Array(2001).fill('c1/s1') })));
+    await assertFails(addDoc(log(dave()), entry('dave', { summary: 'x'.repeat(501) })));
+    await assertFails(addDoc(log(dave()), entry('dave', { extra: true })));
+  });
+  test('only admins read the log', async () => {
+    const id = await seed();
+    await assertSucceeds(getDocs(log(frank())));
+    await assertSucceeds(getDoc(doc(frank().firestore(), 'auditLog', id)));
+    await assertFails(getDocs(log(dave())));
+    await assertFails(getDoc(doc(dave().firestore(), 'auditLog', id)));
+    await assertFails(getDocs(log(alice())));
+  });
+  test('nobody edits or deletes entries, not even an admin', async () => {
+    const id = await seed();
+    await assertFails(updateDoc(doc(frank().firestore(), 'auditLog', id), { summary: 'x' }));
+    await assertFails(deleteDoc(doc(frank().firestore(), 'auditLog', id)));
+    await assertFails(deleteDoc(doc(dave().firestore(), 'auditLog', id)));
   });
 });

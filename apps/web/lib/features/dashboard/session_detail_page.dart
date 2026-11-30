@@ -348,9 +348,15 @@ class _Files extends StatelessWidget {
     'signals.csv': 'Resumen por segundo',
   };
 
-  Future<void> _download(BuildContext context, String path) async {
+  Future<void> _download(BuildContext context, String name, String path) async {
     final messenger = ScaffoldMessenger.of(context);
     try {
+      // Logged first: a download that cannot be recorded does not happen.
+      await repo.logAudit(
+        AuditAction.downloadFile,
+        sessions: [AuditEntry.sessionKey(session)],
+        files: [name],
+      );
       final url = await repo.downloadUrl(path);
       await launchUrl(Uri.parse(url));
     } catch (e) {
@@ -395,7 +401,7 @@ class _Files extends StatelessWidget {
             cell: (f) => IconButton(
               tooltip: 'Descargar',
               icon: const Icon(Icons.download_rounded, size: 20),
-              onPressed: () => _download(context, f.value),
+              onPressed: () => _download(context, f.key, f.value),
             ),
           ),
         ],

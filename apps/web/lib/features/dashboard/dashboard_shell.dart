@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:kuusense_firebase/kuusense_firebase.dart';
 import 'package:kuusense_ui/kuusense_ui.dart';
 
+import '../admin/audit_page.dart';
 import '../admin/children_admin_page.dart';
 import '../admin/researchers_page.dart';
 import '../admin/tutors_page.dart';
 import '../common/page_title.dart';
+import '../export/export_page.dart';
 import 'home_page.dart';
 import 'session_detail_page.dart';
 import 'sessions_page.dart';
@@ -18,9 +20,11 @@ enum _Section {
     Icons.monitor_heart_outlined,
     Icons.monitor_heart_rounded,
   ),
+  export('Exportar', Icons.download_outlined, Icons.download_rounded),
   tutors('Tutores', Icons.group_outlined, Icons.group_rounded),
   children('NNA', Icons.child_care_outlined, Icons.child_care_rounded),
-  researchers('Investigadores', Icons.science_outlined, Icons.science_rounded);
+  researchers('Investigadores', Icons.science_outlined, Icons.science_rounded),
+  audit('Auditoría', Icons.policy_outlined, Icons.policy_rounded);
 
   const _Section(this.label, this.icon, this.selectedIcon);
   final String label;
@@ -28,7 +32,10 @@ enum _Section {
   final IconData selectedIcon;
 
   bool get adminOnly =>
-      this == tutors || this == children || this == researchers;
+      this == tutors ||
+      this == children ||
+      this == researchers ||
+      this == audit;
 }
 
 /// Signed-in staff layout: a fixed navy sidebar (a drawer on narrow
@@ -153,6 +160,10 @@ class _DashboardShellState extends State<DashboardShell> {
                         onFilter: (id) => setState(() => _childFilter = id),
                         onOpenSession: _open,
                       ),
+                      _Section.export => ExportPage(
+                        repo: widget.repo,
+                        children: children,
+                      ),
                       _Section.tutors => TutorsPage(
                         repo: widget.repo,
                         tutors: tutors,
@@ -167,6 +178,10 @@ class _DashboardShellState extends State<DashboardShell> {
                       ),
                       _Section.researchers => ResearchersPage(
                         repo: widget.repo,
+                      ),
+                      _Section.audit => AuditPage(
+                        repo: widget.repo,
+                        children: children,
                       ),
                     };
                   }
@@ -324,7 +339,7 @@ class _Sidebar extends StatelessWidget {
               ),
             ),
             group('GENERAL'),
-            for (final s in [_Section.home, _Section.sessions])
+            for (final s in [_Section.home, _Section.sessions, _Section.export])
               _NavItem(
                 section: s,
                 selected: section == s,
@@ -336,6 +351,7 @@ class _Sidebar extends StatelessWidget {
                 _Section.tutors,
                 _Section.children,
                 _Section.researchers,
+                _Section.audit,
               ])
                 _NavItem(
                   section: s,

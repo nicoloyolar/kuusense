@@ -421,6 +421,49 @@ class KuusenseRepository {
   Future<String> downloadUrl(String storagePath) =>
       storage.ref(storagePath).getDownloadURL();
 
+  /// Every session of every child, newest first, without the dashboard's
+  /// limit (dataset export). Staff only.
+  Future<List<RecordingSession>> allSessions() async {
+    final s = await db
+        .collectionGroup(Collections.sessions)
+        .orderBy('startedAtMs', descending: true)
+        .get();
+    return [for (final d in s.docs) RecordingSession.fromMap(d.id, d.data())];
+  }
+
+  /// Contents of a session file (staff only). Null if it does not exist.
+  Future<Uint8List?> fileBytes(String storagePath) =>
+      storage.ref(storagePath).getData(_maxSessionFileBytes);
+
+  /// Same bound as storage.rules for uploads.
+  static const _maxSessionFileBytes = 500 * 1024 * 1024;
+
+  // ------------------------------------------------------------ audit
+
+  /// Records a data access by the signed-in staff member. Called before the
+  /// download, so a download that cannot be logged does not happen.
+  Future<void> logAudit(AuditAction action,
+          {List<String> sessions = const [],
+          List<String> files = const [],
+          String summary = ''}) =>
+      db.collection(Collections.auditLog).add(AuditEntry(
+            actorUid: uid,
+            atMs: _now,
+            action: action,
+            sessions: sessions,
+            files: files,
+            summary: summary,
+          ).toMap());
+
+  /// Latest audit entries, newest first. Admin only.
+  Stream<List<AuditEntry>> watchAuditLog({int limit = 1000}) => db
+      .collection(Collections.auditLog)
+      .orderBy('atMs', descending: true)
+      .limit(limit)
+      .snapshots()
+      .map((s) =>
+          [for (final d in s.docs) AuditEntry.fromMap(d.id, d.data())]);
+
   /// Per-second signal summary of a session (staff only, like every session
   /// file). Empty when the session has no `signals.csv`.
   Future<List<SignalPoint>> loadSignals(RecordingSession session) async {

@@ -314,5 +314,27 @@ service cloud.firestore {
       allow delete: if signedIn()
         && request.auth.uid in getAfter(docPath('children', resource.data.childId)).data.tutorUids;
     }
+
+    // -------------------------------------------------------------- audit log
+    // Data-access log (downloads and dataset exports), written by the web
+    // platform before each download. Append-only: admins read it, nobody
+    // edits or deletes it from the apps.
+    match /auditLog/{entryId} {
+      function validEntry(d) {
+        return d.keys().hasOnly(['actorUid', 'atMs', 'action', 'sessions', 'files', 'summary'])
+          && d.keys().hasAll(['actorUid', 'atMs', 'action', 'sessions'])
+          && d.actorUid == request.auth.uid
+          // The client's clock, within 5 min of the server's.
+          && d.atMs is int && d.atMs > nowMs() - 5 * 60 * 1000 && d.atMs < nowMs() + 5 * 60 * 1000
+          && d.action in ['downloadFile', 'exportDataset']
+          && d.sessions is list && d.sessions.size() >= 1 && d.sessions.size() <= 2000
+          && (!('files' in d) || (d.files is list && d.files.size() <= 50))
+          && (!('summary' in d) || (d.summary is string && d.summary.size() <= 500));
+      }
+
+      allow create: if isStaff() && validEntry(request.resource.data);
+      allow read: if isAdmin();
+      allow update, delete: if false;
+    }
   }
 }
