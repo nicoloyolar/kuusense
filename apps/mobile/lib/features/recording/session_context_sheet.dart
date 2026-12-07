@@ -109,7 +109,7 @@ class _SessionContextSheetState extends State<_SessionContextSheet> {
                   hintText:
                       'Ej.: sensor en la muñeca izquierda, después del almuerzo.',
                   helperText:
-                      'Opcional. No escribas nombres: lo ve el equipo de investigación.',
+                      'Opcional. Solo lo ven los tutores del NNA y el administrador.',
                   helperMaxLines: 2,
                   alignLabelWithHint: true,
                 ),

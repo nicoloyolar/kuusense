@@ -5,10 +5,10 @@ import 'dart:io';
 import 'package:args/command_runner.dart';
 import 'package:emotibit/emotibit.dart';
 
-/// Herramienta de terminal para trabajar con un EmotiBit desde el computador.
+/// Terminal tool for working with an EmotiBit from a computer.
 ///
-///   `dart run emotibit_cli:emotibit COMANDO [opciones]`
-///   (o `make emotibit ARGS="..."` desde la raíz del repo)
+///   `dart run emotibit_cli:emotibit COMMAND [options]`
+///   (or `make emotibit ARGS="..."` from the repo root)
 Future<void> main(List<String> args) async {
   final runner = CommandRunner<void>('emotibit', 'Herramientas para EmotiBit (KúuSense).')
     ..addCommand(ScanCommand())

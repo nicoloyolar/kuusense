@@ -35,7 +35,7 @@ class _TutorsPageState extends State<TutorsPage> {
   final _photoUrls = <String, Future<String>>{};
   Future<String>? _photoUrl(String? path) => path == null
       ? null
-      : _photoUrls.putIfAbsent(path, () => repo.downloadUrl(path));
+      : _photoUrls.putIfAbsent(path, () => repo.photoUrl(path));
 
   KuusenseRepository get repo => widget.repo;
 
@@ -60,11 +60,8 @@ class _TutorsPageState extends State<TutorsPage> {
     context,
     title: 'Editar tutor',
     icon: Icons.edit_outlined,
-    builder: (_) => TutorDialog(
-      repo: repo,
-      initial: t,
-      photoUrl: _photoUrl(t.photoPath),
-    ),
+    builder: (_) =>
+        TutorDialog(repo: repo, initial: t, photoUrl: _photoUrl(t.photoPath)),
   );
 
   Future<void> _toggleActive(Tutor t) async {
@@ -87,7 +84,7 @@ class _TutorsPageState extends State<TutorsPage> {
   Future<void> _resend(Tutor t) async {
     final ok = await runWithFeedback(
       context,
-      () => repo.resendTutorAccess(t.email),
+      () => repo.resendTutorAccess(t.email, name: t.displayName),
     );
     if (ok && mounted) {
       showMessage(context, 'Correo de acceso enviado a ${t.email}.');

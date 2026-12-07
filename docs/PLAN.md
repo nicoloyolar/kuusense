@@ -1,19 +1,19 @@
 # KúuSense — Plan de trabajo
 
-> Versión 0.1 · 24-11-2026 · **Borrador para aprobación**
+> Versión 0.2 · 07-12-2026 · Documento vivo; aprobado en la práctica y actualizado a medida que avanza el trabajo
 > Basado en [REQUISITOS.md](REQUISITOS.md). Cada fase se aprueba antes de empezar y se cierra con una revisión de lo construido.
 
 ## Principios
 - **Incremental:** cada fase deja algo que funciona y se puede probar. Nada queda a medias para "después".
 - **Primero lo que el proyecto CORFO necesita antes:** el dataset (meses 1–6) va antes que las alertas (meses 6–9) y que la app final (meses 9–12).
-- **Desarrollo sin hardware ni nube real:** el simulador de EmotiBit y los emuladores de Firebase permiten avanzar mientras tanto. El hardware real entra apenas esté disponible.
+- **Desarrollo sin hardware ni nube real:** el simulador de EmotiBit y los emuladores de Firebase permiten avanzar mientras tanto. El hardware real entra apenas esté disponible. *(Desde el 25-11-2026 se trabaja con el EmotiBit real; el simulador quedó en pausa y no envía las mismas señales que el dispositivo, ver ARCHITECTURE.md.)*
 - **Cada fase se verifica:** tests automáticos más una revisión contigo en pantalla.
 
 ## Qué se reutiliza del esqueleto actual
 
 | Pieza | Destino |
 |---|---|
-| Módulo de protocolo EmotiBit, simulador y grabador | **Se mantiene.** Las frecuencias del simulador coinciden con el concepto tecnológico |
+| Módulo de protocolo EmotiBit, simulador y grabador | **Se mantiene.** Las frecuencias del simulador coinciden con el concepto tecnológico, pero sus señales no coinciden con las del EmotiBit real (por ejemplo, envía `T0` en vez de `T1`/`TH`) |
 | Estructura del monorepo, configuración de Firebase y emuladores | **Se mantiene** |
 | Repositorio de datos compartido | **Se mantiene** y se adapta al nuevo modelo |
 | Modelo "estudio / participante / código de estudio" | **Se reemplaza** por tutores y NNA |
@@ -35,6 +35,8 @@
 
 **Listo cuando:** dos tutores con cuentas distintas ven al mismo NNA, uno de ellos conecta el EmotiBit simulado y ve las señales, y los tests pasan.
 
+**Estado:** hecha. Cambio respecto de lo planeado: el tutor no se registra solo en la app; desde el 26-11-2026 las cuentas las crea el admin en la web.
+
 ## Fase 1: Captura de sesiones para el dataset
 **Objetivo:** que el equipo pueda grabar sesiones reales de buena calidad (meta de la Fase 1 CORFO).
 
@@ -47,11 +49,11 @@
 
 **Listo cuando:** una sesión con un EmotiBit real queda en la nube completa, con eventos, y se abre con el DataParser oficial de EmotiBit.
 
-**Estado al 30-11-2026:**
+**Estado al 07-12-2026:** la parte técnica está cerrada. Solo quedan las pruebas que define la gerencia (movimiento y estímulos, estabilidad y batería en 15 minutos) y probar en el iPhone el aviso para volver a la app.
 - Hecho: protocolo validado con el EmotiBit real; grabación robusta; marcadores y contexto; listado de sesiones en la web; `raw.csv` abre en el DataParser oficial.
 - Hecho: **exportación del dataset** desde la web (investigadores y admin), con las señales separadas como el DataParser, y **auditoría** de descargas (solo admin).
 - Pendiente (lo define la gerencia del proyecto): pruebas con movimiento y estímulos, y prueba de estabilidad y batería de 15 minutos.
-- iOS: aviso para volver a la app cuando queda en segundo plano durante una grabación (hecho 30-11; la prueba en el iPhone queda para la ronda final de pruebas; horarios fijos 0/2/4 min, configurables a futuro si la gerencia lo pide). Pendiente: evaluar el respaldo en la tarjeta SD del EmotiBit.
+- iOS: aviso para volver a la app cuando queda en segundo plano durante una grabación (hecho 30-11; la prueba en el iPhone queda para la ronda final de pruebas; horarios fijos 0/2/4 min, configurables a futuro si la gerencia lo pide). Descartado (07-12): el respaldo en la tarjeta SD del EmotiBit, porque exige un paso manual.
 - Mejora futura: descargas servidas desde Cloud Functions para que la auditoría no se pueda saltar (requiere plan pagado), y acceso automatizado para el equipo de IA si el volumen crece.
 
 ## Fase 2: Modo Niño y estrategias
@@ -74,7 +76,7 @@
 - Funciona con conectividad intermitente.
 - *Depende de las preguntas 4 y 5 (modelo y equipo de IA).*
 
-**Listo cuando:** con el simulador provocando una "crisis", el tutor recibe la alerta en menos de 2 s.
+**Listo cuando:** con datos simulados o grabados que reproducen una "crisis", el tutor recibe la alerta en menos de 2 s. *(Si se usa el simulador, antes hay que ajustarlo a las señales del EmotiBit real.)*
 
 ## Fase 4: Historial, reportes y dashboard profesional
 - Calendario, episodios por fecha y estadísticas de estrategias.

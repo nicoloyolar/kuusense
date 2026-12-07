@@ -19,7 +19,8 @@ Read before structural work: `docs/REQUISITOS.md` (requirements, decisions, open
 - App code is organized by feature: `apps/*/lib/features/<feature>/`.
 - `apps/mobile`: depends on `emotibit` + `kuusense_firebase` + `kuusense_ui`. State in controllers; screens stay thin.
 - `apps/web`: depends on `kuusense_firebase` + `kuusense_ui`, and on `emotibit` only through `package:emotibit/format.dart` (file formats, no `dart:io`, never the device host). `format.dart` must never export anything that imports `dart:io`.
-- `tools/emotibit_cli`: terminal tool (`scan`, `monitor`, `record`, `analyze`, `simulate`) that depends on `emotibit` only.
+- `firebase/functions`: Cloud Functions (Node 22, the only non-Dart code) that send every KúuSense email from no-reply@kuusense.cl. All emails use `shared/email/layout.html`; `make tokens` regenerates `src/layout.generated.js`. Secrets (SMTP password) live in Secret Manager, never in the repo.
+- `tools/emotibit_cli`: terminal tool (`scan`, `monitor`, `record`, `analyze`, `preview`, `simulate`) that depends on `emotibit` only.
 - Dart pub workspace: run `flutter pub get` at the repo root.
 
 ## Commands (see `make help`)

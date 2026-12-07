@@ -1,5 +1,6 @@
 import 'package:firebase_auth/firebase_auth.dart';
 
+import 'account_emails.dart';
 import 'auth_service.dart';
 
 /// [AuthService] backed by Firebase Auth (email and password).
@@ -25,14 +26,10 @@ class FirebaseAuthService implements AuthService {
           _auth.signInWithEmailAndPassword(email: email, password: password));
 
   @override
-  Future<void> sendPasswordReset({required String email}) => _guard(() async {
-        try {
-          await _auth.sendPasswordResetEmail(email: email);
-        } on FirebaseAuthException catch (e) {
-          // Do not reveal whether an account exists for this email.
-          if (e.code != 'user-not-found') rethrow;
-        }
-      });
+  // Sent by the KúuSense email service, which never reveals whether an
+  // account exists for this email.
+  Future<void> sendPasswordReset({required String email}) =>
+      AccountEmails.requestPasswordReset(email);
 
   @override
   Future<void> signOut() => _auth.signOut();

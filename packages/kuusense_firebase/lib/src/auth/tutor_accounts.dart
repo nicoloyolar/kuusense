@@ -5,6 +5,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 
 import '../bootstrap.dart';
+import 'account_emails.dart';
 import 'auth_service.dart';
 import 'firebase_auth_service.dart';
 
@@ -35,25 +36,30 @@ Future<T> _withSecondaryAuth<T>(
   }
 }
 
-/// Creates a sign-in account (tutor or researcher) for [email] with a random password nobody
-/// knows, then emails the person a link to choose their own. Returns the new
-/// account's uid.
+/// Creates a sign-in account (tutor or researcher) for [email] with a random
+/// password nobody knows; the caller then sends the welcome email (see
+/// [AccountEmails]). Test builds use the shared test password instead, so the
+/// team can enter any account. Returns the new account's uid.
 Future<String> createAccount(String email) => _withSecondaryAuth((auth) async {
-      // Test builds: the shared test password, so the team can enter any
-      // account (choosing a new one would break that, so no email).
       const testPassword = KuusenseEnv.testPassword;
       final cred = await auth.createUserWithEmailAndPassword(
           email: email,
           password: testPassword.isNotEmpty ? testPassword : _randomPassword());
-      if (testPassword.isEmpty) {
-        await auth.sendPasswordResetEmail(email: email);
-      }
       return cred.user!.uid;
     });
 
-/// Emails [email] a link to choose a (new) password.
-Future<void> sendAccessEmail(String email) =>
-    _withSecondaryAuth((auth) => auth.sendPasswordResetEmail(email: email));
+/// Welcome email for an account just created. Not sent in test builds (with
+/// the shared password, choosing a new one would lock the team out).
+/// Throws [AuthFailure] `emailNotSent` if it fails: the account exists anyway.
+Future<void> welcomeNewAccount(String email, {required String name}) async {
+  if (KuusenseEnv.testPassword.isNotEmpty) return;
+  try {
+    await AccountEmails.sendWelcome(email, name: name);
+  } catch (e) {
+    debugPrint('welcome email failed: $e');
+    throw const AuthFailure(AuthFailureReason.emailNotSent);
+  }
+}
 
 String _randomPassword() {
   const chars =

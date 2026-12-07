@@ -21,3 +21,12 @@ recordings/
 
 # Client documents (confidential)
 docs/cliente/
+
+# Firebase CLI local cache
+.firebase/
+
+# Local secrets and signing keys
+.secret.local
+.env*
+*.keystore
+*.jks

@@ -38,13 +38,6 @@ String formatOffset(Duration d) {
   return d.inHours > 0 ? '${d.inHours}:$base' : base;
 }
 
-String sessionStatusLabel(SessionStatus s) => switch (s) {
-  SessionStatus.recording => 'Grabando',
-  SessionStatus.uploading => 'Subiendo',
-  SessionStatus.uploaded => 'Completa',
-  SessionStatus.failed => 'Con error',
-};
-
 String sessionEndReasonLabel(SessionEndReason? r) => switch (r) {
   null => 'Sin información de cierre',
   SessionEndReason.stopped => 'Detenida por el tutor',

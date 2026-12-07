@@ -76,7 +76,7 @@ class _ExportPageState extends State<ExportPage> {
 
   String _filtersSummary(List<RecordingSession> rows, Duration total) {
     final codes = {for (final c in widget.children) c.id: c.code};
-    return [
+    final summary = [
       '${rows.length} sesiones (${formatDuration(total)})',
       'NNA: ${_childIds.isEmpty ? 'todos' : _childIds.map((id) => codes[id] ?? id).join(', ')}',
       'período: ${_period.label.toLowerCase()}',
@@ -84,6 +84,11 @@ class _ExportPageState extends State<ExportPage> {
       if (_maxLoss != null) 'pérdida ≤ ${_maxLoss!.toStringAsFixed(0)}%',
       if (!_includeIncomplete) 'sin incompletas',
     ].join(' · ');
+    // The audit rule caps the summary; a long list of NNA must not block
+    // the export.
+    return summary.length <= AuditEntry.maxSummaryLength
+        ? summary
+        : '${summary.substring(0, AuditEntry.maxSummaryLength - 1)}…';
   }
 
   Future<void> _export(List<RecordingSession> rows, Duration total) async {
@@ -149,7 +154,7 @@ class _ExportPageState extends State<ExportPage> {
               const SizedBox(height: KuuSpacing.lg),
               KuuPanel(
                 child: Text(
-                  'No se pudieron cargar las sesiones.\n${snap.error}',
+                  'No se pudieron cargar las sesiones. Revisa tu conexión e inténtalo de nuevo.',
                 ),
               ),
             ],

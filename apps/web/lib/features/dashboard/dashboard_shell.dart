@@ -102,103 +102,101 @@ class _DashboardShellState extends State<DashboardShell> {
         stream: _sessions,
         builder: (context, sessionSnap) => StreamBuilder<List<Tutor>>(
           stream: _tutors,
-          builder: (context, tutorSnap) =>
-              StreamBuilder<Map<String, ChildProfile>>(
-                stream: _profiles,
-                builder: (context, profileSnap) {
-                  final error =
-                      childSnap.error ??
-                      sessionSnap.error ??
-                      tutorSnap.error ??
-                      profileSnap.error;
-                  final loading =
-                      !childSnap.hasData ||
-                      !sessionSnap.hasData ||
-                      !tutorSnap.hasData ||
-                      !profileSnap.hasData;
-                  final children = childSnap.data ?? const <Child>[];
-                  final sessions =
-                      sessionSnap.data ?? const <RecordingSession>[];
-                  final tutors = tutorSnap.data ?? const <Tutor>[];
-                  final profiles =
-                      profileSnap.data ?? const <String, ChildProfile>{};
-                  final codes = {for (final c in children) c.id: c.code};
+          builder: (context, tutorSnap) => StreamBuilder<Map<String, ChildProfile>>(
+            stream: _profiles,
+            builder: (context, profileSnap) {
+              final error =
+                  childSnap.error ??
+                  sessionSnap.error ??
+                  tutorSnap.error ??
+                  profileSnap.error;
+              final loading =
+                  !childSnap.hasData ||
+                  !sessionSnap.hasData ||
+                  !tutorSnap.hasData ||
+                  !profileSnap.hasData;
+              final children = childSnap.data ?? const <Child>[];
+              final sessions = sessionSnap.data ?? const <RecordingSession>[];
+              final tutors = tutorSnap.data ?? const <Tutor>[];
+              final profiles =
+                  profileSnap.data ?? const <String, ChildProfile>{};
+              final codes = {for (final c in children) c.id: c.code};
 
-                  final Widget body;
-                  if (error != null) {
-                    body = _Message(
-                      icon: Icons.error_outline_rounded,
-                      text: 'No se pudieron cargar los datos.\n$error',
-                    );
-                  } else if (loading) {
-                    body = const Center(child: CircularProgressIndicator());
-                  } else if (_openSession != null) {
-                    final s = _openSession!;
-                    body = SessionDetailView(
-                      key: ValueKey('${s.childId}/${s.id}'),
-                      repo: widget.repo,
-                      childId: s.childId,
-                      sessionId: s.id,
-                      childCode: codes[s.childId] ?? '—',
-                      onBack: () => setState(() => _openSession = null),
-                    );
-                  } else {
-                    body = switch (_section) {
-                      _Section.home => HomePage(
-                        children: children,
-                        sessions: sessions,
-                        profiles: profiles,
-                        onOpenSession: _open,
-                        onOpenChild: _openChildSessions,
-                        onAllSessions: () => _go(_Section.sessions),
-                      ),
-                      _Section.sessions => SessionsPage(
-                        children: children,
-                        sessions: sessions,
-                        profiles: profiles,
-                        childFilter: _childFilter,
-                        onFilter: (id) => setState(() => _childFilter = id),
-                        onOpenSession: _open,
-                      ),
-                      _Section.export => ExportPage(
-                        repo: widget.repo,
-                        children: children,
-                      ),
-                      _Section.tutors => TutorsPage(
-                        repo: widget.repo,
-                        tutors: tutors,
-                        children: children,
-                      ),
-                      _Section.children => ChildrenAdminPage(
-                        repo: widget.repo,
-                        children: children,
-                        profiles: profiles,
-                        tutors: tutors,
-                        sessions: sessions,
-                      ),
-                      _Section.researchers => ResearchersPage(
-                        repo: widget.repo,
-                      ),
-                      _Section.audit => AuditPage(
-                        repo: widget.repo,
-                        children: children,
-                      ),
-                    };
-                  }
-                  return PageTitle(
-                    _openSession != null ? 'Sesión' : _section.label,
-                    child: _Frame(
-                      staff: widget.staff,
-                      email: widget.auth.currentEmail,
-                      isAdmin: _isAdmin,
-                      section: _section,
-                      onSection: _go,
-                      onSignOut: widget.auth.signOut,
-                      child: body,
-                    ),
-                  );
-                },
-              ),
+              final Widget body;
+              if (error != null) {
+                body = _Message(
+                  icon: Icons.error_outline_rounded,
+                  text:
+                      'No se pudieron cargar los datos. Revisa tu conexión e inténtalo de nuevo.',
+                );
+              } else if (loading) {
+                body = const Center(child: CircularProgressIndicator());
+              } else if (_openSession != null) {
+                final s = _openSession!;
+                body = SessionDetailView(
+                  showNotes: _isAdmin,
+                  key: ValueKey('${s.childId}/${s.id}'),
+                  repo: widget.repo,
+                  childId: s.childId,
+                  sessionId: s.id,
+                  childCode: codes[s.childId] ?? '—',
+                  onBack: () => setState(() => _openSession = null),
+                );
+              } else {
+                body = switch (_section) {
+                  _Section.home => HomePage(
+                    children: children,
+                    sessions: sessions,
+                    profiles: profiles,
+                    onOpenSession: _open,
+                    onOpenChild: _openChildSessions,
+                    onAllSessions: () => _go(_Section.sessions),
+                  ),
+                  _Section.sessions => SessionsPage(
+                    children: children,
+                    sessions: sessions,
+                    profiles: profiles,
+                    childFilter: _childFilter,
+                    onFilter: (id) => setState(() => _childFilter = id),
+                    onOpenSession: _open,
+                  ),
+                  _Section.export => ExportPage(
+                    repo: widget.repo,
+                    children: children,
+                  ),
+                  _Section.tutors => TutorsPage(
+                    repo: widget.repo,
+                    tutors: tutors,
+                    children: children,
+                  ),
+                  _Section.children => ChildrenAdminPage(
+                    repo: widget.repo,
+                    children: children,
+                    profiles: profiles,
+                    tutors: tutors,
+                    sessions: sessions,
+                  ),
+                  _Section.researchers => ResearchersPage(repo: widget.repo),
+                  _Section.audit => AuditPage(
+                    repo: widget.repo,
+                    children: children,
+                  ),
+                };
+              }
+              return PageTitle(
+                _openSession != null ? 'Sesión' : _section.label,
+                child: _Frame(
+                  staff: widget.staff,
+                  email: widget.auth.currentEmail,
+                  isAdmin: _isAdmin,
+                  section: _section,
+                  onSection: _go,
+                  onSignOut: widget.auth.signOut,
+                  child: body,
+                ),
+              );
+            },
+          ),
         ),
       ),
     );
@@ -298,8 +296,8 @@ class _Sidebar extends StatelessWidget {
   final ValueChanged<_Section> onSection;
   final VoidCallback onSignOut;
 
-  static const _muted = Color(0x99FFFFFF);
-  static const _faint = Color(0x66FFFFFF);
+  static final _muted = KuuColor.lightSurface.withValues(alpha: 0.6);
+  static final _faint = KuuColor.lightSurface.withValues(alpha: 0.4);
 
   @override
   Widget build(BuildContext context) {
@@ -402,11 +400,7 @@ class _Sidebar extends StatelessWidget {
                   IconButton(
                     tooltip: 'Cerrar sesión',
                     onPressed: onSignOut,
-                    icon: const Icon(
-                      Icons.logout_rounded,
-                      color: _muted,
-                      size: 20,
-                    ),
+                    icon: Icon(Icons.logout_rounded, color: _muted, size: 20),
                   ),
                 ],
               ),

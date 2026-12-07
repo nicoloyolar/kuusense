@@ -28,8 +28,20 @@ class _SessionDetailScreenState extends State<SessionDetailScreen> {
     widget.sessionId,
   );
 
+  /// Comment and note texts live apart from the session (researchers never
+  /// read them); linked tutors do.
+  late final Stream<SessionNotes> _notes = widget.repo
+      .watchSessionNotes(widget.childId, widget.sessionId)
+      .handleError((Object e) => debugPrint('notes not loaded: $e'));
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => StreamBuilder<SessionNotes>(
+    stream: _notes,
+    builder: (context, notes) =>
+        _build(context, notes.data ?? SessionNotes.empty),
+  );
+
+  Widget _build(BuildContext context, SessionNotes notes) {
     final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(title: Text('Sesión de ${widget.childName}')),
@@ -39,7 +51,7 @@ class _SessionDetailScreenState extends State<SessionDetailScreen> {
           if (snap.hasError) {
             return const Center(child: Text('No se pudo cargar la sesión.'));
           }
-          final s = snap.data;
+          final s = snap.data?.withNotes(notes);
           if (s == null) {
             return snap.connectionState == ConnectionState.waiting
                 ? const Center(child: CircularProgressIndicator())

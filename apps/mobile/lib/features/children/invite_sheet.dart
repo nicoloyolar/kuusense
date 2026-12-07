@@ -3,7 +3,6 @@ import 'package:flutter/services.dart';
 import 'package:kuusense_firebase/kuusense_firebase.dart';
 import 'package:kuusense_ui/kuusense_ui.dart';
 
-import '../common/feedback.dart';
 
 /// Creates an invite for [childName] and shows the code to share.
 Future<void> showInviteSheet(

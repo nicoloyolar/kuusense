@@ -147,7 +147,6 @@ String sessionsCsv(
         'lugar',
         'actividad',
         'presentes',
-        'comentario',
         'n_eventos',
         'fc_media_bpm',
         'eda_media_us',
@@ -183,7 +182,6 @@ String sessionsCsv(
         s.context.place?.name ?? '',
         s.context.activity?.name ?? '',
         s.context.present.map((t) => t.name).join(';'),
-        _csv(s.context.comment ?? ''),
         s.events.length,
         _num(st?.heartRate?.mean),
         _num(st?.eda?.mean),
@@ -202,7 +200,7 @@ String sessionsCsv(
 String eventsCsv(List<RecordingSession> sessions, Map<String, Child> children) {
   final b = StringBuffer()
     ..writeln(
-      'nna,sesion_id,epoch_ms,hora_utc,segundos_desde_inicio,tipo,etiqueta,nota',
+      'nna,sesion_id,epoch_ms,hora_utc,segundos_desde_inicio,tipo,etiqueta',
     );
   for (final s in sessions) {
     final code = children[s.childId]?.code ?? s.childId;
@@ -217,7 +215,6 @@ String eventsCsv(List<RecordingSession> sessions, Map<String, Child> children) {
           ((e.atMs - s.startedAtMs) / 1000).toStringAsFixed(1),
           e.kind,
           _csv(BehaviorCatalog.labelOf(e.kind)),
-          _csv(e.note ?? ''),
         ].join(','),
       );
     }
@@ -243,7 +240,7 @@ String readme(ExportContent content, {required DateTime generatedAt}) {
   final markers = [
     for (final m in BehaviorCatalog.markers)
       '  ${m.id.padRight(20)} ${m.label}',
-    '  ${BehaviorCatalog.noteId.padRight(20)} Nota libre (texto en la columna "nota")',
+    '  ${BehaviorCatalog.noteId.padRight(20)} Nota del tutor (el texto no se exporta: puede identificar al NNA)',
   ].join('\n');
   final places = [
     for (final p in SessionPlace.values) '${p.name} = ${p.label}',
@@ -333,7 +330,6 @@ cortes, segundos_sin_datos: tramos sin datos (detalle en cortes.csv).
 lugar: $places
 actividad: $activities
 presentes (tutores presentes, separados por ;): $present
-comentario: texto libre del tutor sobre la sesión.
 fc_media_bpm, eda_media_us, temperatura_media_c, bateria_*: resumen de la
   sesión calculado en el teléfono.
 senales: tipos de señal recibidos (separados por ;).

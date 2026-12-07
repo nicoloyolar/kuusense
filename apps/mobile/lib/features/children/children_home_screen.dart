@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:kuusense_firebase/kuusense_firebase.dart';
 import 'package:kuusense_ui/kuusense_ui.dart';
 
-import '../common/feedback.dart';
 import '../recording/recording_controller.dart';
 import '../tutor/tutor_profile_screen.dart';
 import 'child_detail_screen.dart';
@@ -111,7 +110,7 @@ class _ChildrenHomeScreenState extends State<ChildrenHomeScreen> {
         initialType: widget.tutor.type,
         email: widget.tutor.email,
         tutor: repo.watchMyTutorProfile(),
-        photoUrl: repo.downloadUrl,
+        photoUrl: repo.photoUrl,
         onSetPhoto: (bytes, previous) =>
             repo.setMyTutorPhoto(bytes, previousPath: previous),
         onRemovePhoto: repo.removeMyTutorPhoto,
@@ -125,7 +124,7 @@ class _ChildrenHomeScreenState extends State<ChildrenHomeScreen> {
   final _photoUrls = <String, Future<String>>{};
   Future<String>? _photoUrl(String? path) => path == null
       ? null
-      : _photoUrls.putIfAbsent(path, () => repo.downloadUrl(path));
+      : _photoUrls.putIfAbsent(path, () => repo.photoUrl(path));
 
   Future<void> _confirmSignOut() async {
     final ok = await confirmDialog(

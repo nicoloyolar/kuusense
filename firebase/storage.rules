@@ -36,9 +36,19 @@ service firebase.storage {
           && firestore.get(/databases/(default)/documents/staff/$(request.auth.uid)).data.get('active', true) == true;
       }
 
-      // Only the tutor whose phone recorded the session uploads its files.
+      // An active tutor still linked to the child.
+      function isLinkedTutor() {
+        return firestore.exists(/databases/(default)/documents/tutors/$(request.auth.uid))
+          && firestore.get(/databases/(default)/documents/tutors/$(request.auth.uid)).data.get('active', true) == true
+          && request.auth.uid in firestore.get(/databases/(default)/documents/children/$(childId)).data.tutorUids;
+      }
+
+      // Only the tutor whose phone recorded the session uploads its files,
+      // and only while it is being uploaded: once uploaded they are final.
       allow create, update: if request.auth != null
         && session().createdByUid == request.auth.uid
+        && session().status == 'uploading'
+        && isLinkedTutor()
         && file.matches('(raw|sync|events|signals)\\.csv')
         && request.resource.size < 500 * 1024 * 1024;
 

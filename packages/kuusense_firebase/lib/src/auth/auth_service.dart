@@ -1,8 +1,7 @@
 /// Authentication contract used by the login screens of both apps.
 ///
-/// Screens depend only on this interface. Integrating Firebase Auth means
-/// writing one implementation (e.g. `FirebaseAuthService`) and passing it in
-/// each app's `main.dart` instead of [NotConfiguredAuthService].
+/// Screens depend only on this interface; each app's `main.dart` passes the
+/// Firebase Auth implementation (`FirebaseAuthService`).
 abstract interface class AuthService {
   /// Current signed-in user id, or null.
   String? get currentUserId;
@@ -31,6 +30,8 @@ enum AuthFailureReason {
   tooManyRequests,
   network,
   notConfigured,
+  accountNotFound,
+  emailNotSent,
   unknown,
 }
 
@@ -54,6 +55,11 @@ class AuthFailure implements Exception {
         AuthFailureReason.network => 'Sin conexión. Revisa tu internet.',
         AuthFailureReason.notConfigured =>
           'El inicio de sesión aún no está disponible.',
+        AuthFailureReason.accountNotFound =>
+          'No existe una cuenta con ese correo.',
+        AuthFailureReason.emailNotSent =>
+          'La cuenta se creó, pero no se pudo enviar el correo de bienvenida. '
+              'Usa «Reenviar acceso» en unos minutos.',
         AuthFailureReason.unknown =>
           'Ocurrió un error inesperado. Inténtalo de nuevo.',
       };
@@ -61,33 +67,4 @@ class AuthFailure implements Exception {
   @override
   String toString() =>
       'AuthFailure($reason${detail == null ? '' : ': $detail'})';
-}
-
-/// Placeholder until Firebase Auth is integrated: every action fails with
-/// [AuthFailureReason.notConfigured] so the screens can be built and navigated.
-class NotConfiguredAuthService implements AuthService {
-  const NotConfiguredAuthService();
-
-  static const _failure = AuthFailure(AuthFailureReason.notConfigured);
-
-  @override
-  String? get currentUserId => null;
-
-  @override
-  String? get currentEmail => null;
-
-  @override
-  Stream<String?> get userChanges => Stream.value(null);
-
-  @override
-  Future<void> signIn(
-          {required String email, required String password}) async =>
-      throw _failure;
-
-  @override
-  Future<void> sendPasswordReset({required String email}) async =>
-      throw _failure;
-
-  @override
-  Future<void> signOut() async {}
 }

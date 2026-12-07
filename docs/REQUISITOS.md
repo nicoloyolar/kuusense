@@ -1,6 +1,6 @@
 # KúuSense — Requisitos consolidados
 
-> Versión 0.1 · 24-11-2026 · **Borrador para revisar con la clienta**
+> Versión 0.2 · 07-12-2026 · Documento vivo; aprobado en la práctica y actualizado con cada decisión
 > Fuentes: *Concepto Tecnológico KúuSense™* (EDAM Espacio Kúu SpA, jun-2026, confidencial) y *Flujo de uso – Esquema Prototipo*. Incluye las decisiones tomadas con el equipo de desarrollo el 24-11-2026.
 > Las fuentes son confidenciales: no compartir este documento fuera del equipo.
 
@@ -34,7 +34,7 @@ Prioridad: **P1** = necesario para el objetivo del proyecto · **P2** = importan
 ### 3.1 Cuenta y perfiles
 | ID | Requisito | Prioridad |
 |---|---|---|
-| CU-1 | Crear cuenta e iniciar sesión con correo y contraseña; recuperar la contraseña | P1 |
+| CU-1 | Iniciar sesión con correo y contraseña y recuperar la contraseña. Las cuentas las crea el admin (decisión del 26-11-2026) | P1 |
 | CU-2 | Perfil del tutor con su tipo (familiar, docente, terapeuta) | P1 |
 | CU-3 | Registrar un NNA con un perfil seudónimo: nombre visible o apodo, avatar, edad y perfil sensorial | P1 |
 | CU-4 | Vincular varios tutores a un mismo NNA | P1 |
@@ -105,7 +105,7 @@ Prioridad: **P1** = necesario para el objetivo del proyecto · **P2** = importan
 | IMU de 9 ejes | 25 Hz | Movimiento, stimming |
 | Temperatura (termopila) y humedad | 7,5 Hz | Balance autonómico |
 
-Meta de calidad: al menos 90 % de datos válidos por sesión en la Fase 1 CORFO y al menos 95 % después. El EmotiBit también graba en su microSD como respaldo.
+Meta de calidad: al menos 90 % de datos válidos por sesión en la Fase 1 CORFO y al menos 95 % después. No se usa el respaldo en la microSD del EmotiBit (ver decisiones, 07-12-2026).
 
 ## 5. Requisitos no funcionales
 
@@ -139,22 +139,27 @@ Meta de calidad: al menos 90 % de datos válidos por sesión en la Fase 1 CORFO 
 | 30-11-2026 | El equipo de IA obtiene los datos por su cuenta: cada persona autorizada tiene una cuenta de investigador y descarga el dataset desde la web (sección Exportar), en un ZIP con un archivo por señal (formato del DataParser), los originales del EmotiBit, las conductas, los cortes y un LEEME. No hay un formato exigido; se usa CSV. |
 | 30-11-2026 | Todos los investigadores ven todos los NNA y sus sesiones (siempre seudónimos). |
 | 30-11-2026 | Auditoría: cada descarga de datos (archivo suelto o exportación) queda registrada con quién, cuándo y qué. Solo el admin la ve, en una sección aparte, y nadie la puede editar ni borrar. |
+| 07-12-2026 | El texto libre de las sesiones (comentario de contexto y notas) puede identificar al NNA: solo lo ven los tutores vinculados y el admin. Los investigadores ven que hubo una nota, no su texto, y la exportación no lo incluye. |
+| 07-12-2026 | Una sesión ya subida es final: ni sus datos ni sus archivos se pueden reemplazar. |
+| 07-12-2026 | Se mantiene la contraseña compartida en kuusense-test mientras dure el periodo de pruebas (por mucho tiempo). Producción será un entorno aparte. |
+| 07-12-2026 | Correos propios de KúuSense desde `no-reply@kuusense.cl`, con diseño de marca: bienvenida, reenvío de acceso y "olvidé mi contraseña". Se envían con Cloud Functions (plan pagado ya activo en kuusense-test), porque Firebase no permite editar sus plantillas. |
+| 07-12-2026 | No se usa el respaldo en la microSD del EmotiBit: recuperar ese archivo exige un paso manual y el sistema debe funcionar solo, operado por personal capacitado. La robustez se logra con la reconexión automática, el registro de cortes y el aviso para volver a la app. |
 
 ## 7. Preguntas abiertas para la clienta
 
 1. **AWS:** el concepto tecnológico lista "App desplegada en AWS" y "Auditoría despliegue AWS" como entregables (pág. 21). ¿Es un compromiso formal con CORFO o es flexible?
 2. **Captura en laboratorio:** cuando se use la cámara RealSense (que se conecta a un computador por USB), ¿la sesión se captura en un PC con LSL o con el celular?
-3. **Registro del NNA y vínculos:** ¿quién crea el perfil del NNA, cómo se invita a otro tutor y qué puede ver cada uno?
+3. **Registro del NNA y vínculos:** ¿quién crea el perfil del NNA, cómo se invita a otro tutor y qué puede ver cada uno? *(Respondida en su mayoría por las decisiones del 26-11-2026; sigue abierto qué permisos tiene cada tipo de tutor.)*
 4. **Código y datos existentes (TRL 3):** ¿podemos acceder al pipeline de Gradient Boosting y al dataset preliminar?
 5. **Equipo de IA:** ¿quién construye y entrena el modelo (KúuSense, USS, UdeC)? ¿En qué formato lo entregan?
 6. **Calendario CORFO:** ¿en qué mes del proyecto estamos y qué entregable de software vence primero?
-7. **Hardware:** ¿cuántos EmotiBit hay disponibles y cuándo podemos probar con uno real? ¿Se usará el firmware de PPG a 100 Hz?
+7. **Hardware:** ¿cuántos EmotiBit hay disponibles y cuándo podemos probar con uno real? ¿Se usará el firmware de PPG a 100 Hz? *(En parte respondida: se trabaja con un EmotiBit real desde el 25-11-2026.)*
 8. **Datos personales:** el flujo de uso habla de "todos los datos personales" y de la foto del NNA. El concepto tecnológico promete seudonimización. ¿Qué datos personales son realmente necesarios?
 9. **Etiquetado:** ¿quiénes etiquetan los episodios y desde dónde (en vivo durante la sesión, o después con el video)?
 10. **Estrategias:** ¿existe un catálogo de estrategias por cuadrante de Dunn y emoción (textos e imágenes)? ¿Quién lo mantiene?
 11. **Conductas a marcar:** ¿qué conductas y eventos deben poder marcar los tutores durante una sesión? Hoy la app usa una lista provisoria (inquietud, se tapa los oídos, movimientos repetitivos, llanto, inicio y fin de crisis, se aplicó estrategia, se calmó, más una nota libre). ¿Y qué lugares y actividades conviene registrar como contexto?
 12. **Retiro del consentimiento y retención:** si una familia retira su consentimiento, ¿se borran también sus sesiones y archivos crudos, o pueden conservarse seudonimizados? ¿Cuánto tiempo se guardan los datos? Hoy, eliminar un NNA borra solo sus datos identificables (apodo, avatar y fecha) y conserva las sesiones. Conviene alinearlo con el comité de ética.
-13. **Investigadores:** ¿quiénes son concretamente (equipo clínico, equipo de IA, socios externos)? ¿Todos necesitan descargar datos crudos, o algunos solo ver resúmenes?
+13. **Investigadores:** ¿quiénes son concretamente (equipo clínico, equipo de IA, socios externos)? ¿Todos necesitan descargar datos crudos, o algunos solo ver resúmenes? *(En parte respondida por las decisiones del 30-11-2026: el equipo de IA descarga desde la web y todos los investigadores ven todo; falta saber quiénes son.)*
 
 ## 8. Inconsistencias detectadas en el concepto tecnológico
 
@@ -166,7 +171,7 @@ Meta de calidad: al menos 90 % de datos válidos por sesión en la Fase 1 CORFO 
 
 | Riesgo | Mitigación |
 |---|---|
-| El protocolo del EmotiBit no está probado con hardware real (se usó un simulador) | Probar con un EmotiBit real lo antes posible (Fase 1 del plan) |
+| El protocolo del EmotiBit no estaba probado con hardware real (se usó un simulador) | **Mitigado:** validado con un EmotiBit real desde el 25-11-2026. Faltan pruebas con movimiento y de 15 minutos |
 | iOS limita la búsqueda de dispositivos por broadcast | Conexión por IP como alternativa; pedir el permiso de multicast a Apple |
 | Si no hay modelo de IA a tiempo, no hay alertas reales | La app y el servicio de alertas aceptan un modelo intercambiable; mientras tanto se usan reglas simples o un modelo de prueba |
 | Datos sensibles de menores | Seudonimización desde el diseño; revisión legal y del Comité Ético antes de usar datos reales |

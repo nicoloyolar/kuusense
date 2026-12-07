@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light only">
+<meta name="supported-color-schemes" content="light only">
+<title>{{subject}}</title>
+</head>
+<!--
+  Base layout of every KúuSense email. Brand placeholders ({{bg}}, {{primary}}…)
+  are filled from shared/design/tokens.json by `make tokens`, which writes
+  firebase/functions/src/layout.generated.js. Content placeholders ({{title}},
+  {{intro}}, {{link}}…) are filled per email by firebase/functions/src/emails.js.
+  Email-safe HTML: tables and inline styles only, no external CSS or scripts.
+-->
+<body style="margin:0;padding:0;background:{{bg}};-webkit-text-size-adjust:100%;">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;">{{preheader}}</div>
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background:{{bg}};">
+<tr><td align="center" style="padding:40px 16px;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:560px;">
+    <tr><td align="center" style="padding:0 0 24px 0;">
+      <img src="{{logo}}" width="168" alt="KúuSense" style="display:block;width:168px;height:auto;border:0;font-family:Helvetica,Arial,sans-serif;font-size:24px;font-weight:700;color:{{primary}};">
+    </td></tr>
+    <tr><td style="background:{{surface}};border-radius:24px;border:1px solid {{outline}};overflow:hidden;">
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+        <tr><td height="6" style="height:6px;line-height:6px;font-size:0;background:{{secondary}};background-image:linear-gradient(90deg,{{secondary}},{{highlight}});border-radius:24px 24px 0 0;">&nbsp;</td></tr>
+        <tr><td style="padding:40px 40px 8px 40px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;">
+          <p style="margin:0 0 12px 0;font-size:13px;font-weight:600;letter-spacing:0.08em;text-transform:uppercase;color:{{secondary}};">{{eyebrow}}</p>
+          <h1 style="margin:0 0 16px 0;font-size:26px;line-height:1.25;font-weight:700;color:{{ink}};">{{title}}</h1>
+          <p style="margin:0 0 8px 0;font-size:16px;line-height:1.6;color:{{ink}};">{{greeting}}</p>
+          <p style="margin:0 0 28px 0;font-size:16px;line-height:1.6;color:{{ink}};">{{intro}}</p>
+        </td></tr>
+        <tr><td align="left" style="padding:0 40px 28px 40px;">
+          <table role="presentation" cellspacing="0" cellpadding="0" border="0"><tr>
+            <td style="border-radius:999px;background:{{primary}};">
+              <a href="{{link}}" target="_blank" style="display:inline-block;padding:15px 32px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:16px;font-weight:600;color:#FFFFFF;text-decoration:none;border-radius:999px;">{{button}}</a>
+            </td>
+          </tr></table>
+        </td></tr>
+        <tr><td style="padding:0 40px 32px 40px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;">
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background:{{bg}};border-radius:14px;">
+            <tr><td style="padding:16px 20px;font-size:14px;line-height:1.55;color:{{muted}};">{{note}}</td></tr>
+          </table>
+        </td></tr>
+        <tr><td style="padding:0 40px 40px 40px;border-top:1px solid {{outline}};font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;">
+          <p style="margin:24px 0 6px 0;font-size:13px;line-height:1.5;color:{{muted}};">¿El botón no funciona? Copia este enlace en tu navegador:</p>
+          <p style="margin:0;font-size:12px;line-height:1.5;word-break:break-all;"><a href="{{link}}" target="_blank" style="color:{{accent}};text-decoration:underline;">{{link}}</a></p>
+        </td></tr>
+      </table>
+    </td></tr>
+    <tr><td align="center" style="padding:28px 24px 0 24px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:12px;line-height:1.6;color:{{muted}};">
+      Este correo se envió automáticamente desde una dirección que no recibe respuestas.<br>
+      Si necesitas ayuda, contacta a quien administra tu cuenta en KúuSense.<br>
+      <span style="color:{{primary}};font-weight:600;">KúuSense</span> · <a href="https://kuusense.cl" target="_blank" style="color:{{muted}};text-decoration:none;">kuusense.cl</a>
+    </td></tr>
+  </table>
+</td></tr>
+</table>
+</body>
+</html>

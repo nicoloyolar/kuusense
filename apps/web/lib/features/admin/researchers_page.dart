@@ -77,7 +77,7 @@ class _ResearchersPageState extends State<ResearchersPage> {
   Future<void> _resend(StaffMember m) async {
     final ok = await runWithFeedback(
       context,
-      () => repo.resendAccessEmail(m.email),
+      () => repo.resendAccessEmail(m.email, name: m.displayName),
     );
     if (ok && mounted) {
       showMessage(context, 'Correo de acceso enviado a ${m.email}.');
@@ -91,7 +91,9 @@ class _ResearchersPageState extends State<ResearchersPage> {
       builder: (context, snap) {
         if (snap.hasError) {
           return Center(
-            child: Text('No se pudo cargar el equipo.\n${snap.error}'),
+            child: Text(
+              'No se pudo cargar el equipo. Revisa tu conexión e inténtalo de nuevo.',
+            ),
           );
         }
         if (!snap.hasData) {

@@ -6,6 +6,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:kuusense_models/kuusense_models.dart';
 
+import 'auth/account_emails.dart';
 import 'auth/tutor_accounts.dart';
 
 /// Why an invite code could not be used.
@@ -70,6 +71,13 @@ class KuusenseRepository {
       .doc(Collections.childProfileDoc);
   CollectionReference<Map<String, dynamic>> _sessions(String childId) =>
       _children.doc(childId).collection(Collections.sessions);
+
+  DocumentReference<Map<String, dynamic>> _notes(
+          String childId, String sessionId) =>
+      _sessions(childId)
+          .doc(sessionId)
+          .collection(Collections.sessionNotes)
+          .doc(Collections.sessionNotesDoc);
 
   // ------------------------------------------------------------ tutor
 
@@ -205,9 +213,6 @@ class KuusenseRepository {
         birthDate: ChildProfile.formatBirthDate(birthDate),
       );
 
-  Future<void> updateChildProfile(String childId, ChildProfile profile) =>
-      _profile(childId).set(profile.toMap());
-
   /// The signed-in tutor stops following a child (not allowed for the owner).
   Future<void> leaveChild(String childId) => _children.doc(childId).update({
         'tutorUids': FieldValue.arrayRemove([uid])
@@ -251,8 +256,6 @@ class KuusenseRepository {
       }
     }
   }
-
-  Future<void> cancelInvite(String code) => _invites.doc(code).delete();
 
   /// Links the signed-in tutor to the invite's child and consumes the code.
   /// Returns the child id. Throws [InviteFailure] for unknown, expired or
@@ -325,6 +328,7 @@ class KuusenseRepository {
       ..set(_tutors.doc(newUid), tutor.toMap())
       ..set(_tutorCard(newUid), tutor.card.toMap());
     await batch.commit();
+    await welcomeNewAccount(cleanEmail, name: tutor.displayName);
     return tutor;
   }
 
@@ -340,7 +344,8 @@ class KuusenseRepository {
       _tutors.doc(tutorUid).update({'active': active});
 
   /// Sends the "choose your password" email again. Admin only.
-  Future<void> resendTutorAccess(String email) => sendAccessEmail(email);
+  Future<void> resendTutorAccess(String email, {String? name}) =>
+      AccountEmails.sendAccess(email, name: name);
 
   /// Admin only: sets which tutors follow a child and who owns it (the owner
   /// is always kept in [tutorUids]).
@@ -372,6 +377,7 @@ class KuusenseRepository {
       createdAtMs: _now,
     );
     await db.collection(Collections.staff).doc(newUid).set(member.toMap());
+    await welcomeNewAccount(cleanEmail, name: member.displayName);
     return member;
   }
 
@@ -389,7 +395,8 @@ class KuusenseRepository {
       db.collection(Collections.staff).doc(staffUid).update({'active': active});
 
   /// Sends the "choose your password" email again (any account).
-  Future<void> resendAccessEmail(String email) => sendAccessEmail(email);
+  Future<void> resendAccessEmail(String email, {String? name}) =>
+      AccountEmails.sendAccess(email, name: name);
 
   /// The signed-in user's staff membership, or null for tutors.
   Stream<StaffMember?> watchMyStaffMembership() => db
@@ -418,7 +425,10 @@ class KuusenseRepository {
       _sessions(childId).doc(sessionId).snapshots().map(
           (d) => d.exists ? RecordingSession.fromMap(d.id, d.data()!) : null);
 
-  Future<String> downloadUrl(String storagePath) =>
+  /// Display URL of a tutor photo. Only for photos: session files are
+  /// fetched with [fileBytes], because these URLs never expire and work
+  /// without signing in.
+  Future<String> photoUrl(String storagePath) =>
       storage.ref(storagePath).getDownloadURL();
 
   /// Every session of every child, newest first, without the dashboard's
@@ -461,8 +471,7 @@ class KuusenseRepository {
       .orderBy('atMs', descending: true)
       .limit(limit)
       .snapshots()
-      .map((s) =>
-          [for (final d in s.docs) AuditEntry.fromMap(d.id, d.data())]);
+      .map((s) => [for (final d in s.docs) AuditEntry.fromMap(d.id, d.data())]);
 
   /// Per-second signal summary of a session (staff only, like every session
   /// file). Empty when the session has no `signals.csv`.
@@ -501,25 +510,71 @@ class KuusenseRepository {
       appVersion: appVersion,
       context: context,
     );
-    await ref.set(s.toMap());
+    final comment = context.comment?.trim() ?? '';
+    final batch = db.batch()..set(ref, s.toMap());
+    if (comment.isNotEmpty) {
+      batch.set(_notes(childId, ref.id), {'comment': comment});
+    }
+    await batch.commit();
     return s;
+  }
+
+  /// A session's free text. Linked tutors and admins only (researchers get
+  /// a permission error, so never call this for them).
+  Stream<SessionNotes> watchSessionNotes(String childId, String sessionId) =>
+      _notes(childId, sessionId).snapshots().map((d) =>
+          d.exists ? SessionNotes.fromMap(d.data()!) : SessionNotes.empty);
+
+  /// Saves every note text of a session again (upload time), in case a live
+  /// write was lost offline. Keeps the context comment.
+  Future<void> saveSessionNotes(
+      String childId, String sessionId, List<SessionNote> notes) async {
+    if (notes.isEmpty) return;
+    await _notes(childId, sessionId).set({
+      'notes': [for (final n in notes) n.toMap()]
+    }, SetOptions(merge: true));
   }
 
   Future<void> pushLive(String childId, String sessionId, LiveSnapshot live) =>
       _sessions(childId).doc(sessionId).update({'live': live.toMap()});
 
   /// Appends an event as soon as it is marked, so other tutors see it live.
+  /// A note's text goes to the session's notes, not to the session.
   Future<void> addSessionEvent(
-          String childId, String sessionId, SessionEvent event) =>
-      _sessions(childId).doc(sessionId).update({
+      String childId, String sessionId, SessionEvent event) async {
+    final batch = db.batch()
+      ..update(_sessions(childId).doc(sessionId), {
         'events': FieldValue.arrayUnion([event.toMap()]),
       });
+    if ((event.note ?? '').isNotEmpty) {
+      batch.set(
+          _notes(childId, sessionId),
+          {
+            'notes': FieldValue.arrayUnion(
+                [SessionNote(atMs: event.atMs, text: event.note!).toMap()]),
+          },
+          SetOptions(merge: true));
+    }
+    await batch.commit();
+  }
 
   Future<void> removeSessionEvent(
-          String childId, String sessionId, SessionEvent event) =>
-      _sessions(childId).doc(sessionId).update({
+      String childId, String sessionId, SessionEvent event) async {
+    final batch = db.batch()
+      ..update(_sessions(childId).doc(sessionId), {
         'events': FieldValue.arrayRemove([event.toMap()]),
       });
+    if ((event.note ?? '').isNotEmpty) {
+      batch.set(
+          _notes(childId, sessionId),
+          {
+            'notes': FieldValue.arrayRemove(
+                [SessionNote(atMs: event.atMs, text: event.note!).toMap()]),
+          },
+          SetOptions(merge: true));
+    }
+    await batch.commit();
+  }
 
   Future<void> updateSession(
           String childId, String sessionId, Map<String, Object?> fields) =>

@@ -221,13 +221,13 @@ service cloud.firestore {
       }
 
       match /sessions/{sessionId} {
-        // Context: only kinds (place, activity, tutor types present), no free text.
+        // Context: only kinds (place, activity, tutor types present), no free
+        // text: the tutor's comment goes to notes/main, which researchers
+        // cannot read.
         function validContext(d) {
           return !('context' in d) || (
             d.context is map
-            && d.context.keys().hasOnly(['place', 'activity', 'present', 'comment'])
-            && (!('comment' in d.context)
-                || (d.context.comment is string && d.context.comment.size() <= 500))
+            && d.context.keys().hasOnly(['place', 'activity', 'present'])
             && (!('place' in d.context) || d.context.place == null
                 || d.context.place in ['home', 'school', 'therapy', 'other'])
             && (!('activity' in d.context) || d.context.activity == null
@@ -236,7 +236,8 @@ service cloud.firestore {
                 && d.context.present.size() <= 3
                 && d.context.present.toSet().hasOnly(['family', 'teacher', 'therapist']))));
         }
-        // Marked events; per-item shape is checked in the app (rules cannot loop).
+        // Marked events; per-item shape is checked in the app (rules cannot
+        // loop). A note's text goes to notes/main, never here.
         function validEvents(d) {
           return !('events' in d) || (d.events is list && d.events.size() <= 1000);
         }
@@ -267,9 +268,11 @@ service cloud.firestore {
         allow read: if isStaff() || isLinked(childId);
         allow create: if isLinked(childId) && validNewSession(request.resource.data);
         // The recording phone updates live values / status / files; it cannot
-        // move the session to another child or tutor.
+        // move the session to another child or tutor. Once uploaded, the
+        // session is final.
         allow update: if isLinked(childId)
           && resource.data.createdByUid == request.auth.uid
+          && resource.data.status != 'uploaded'
           && request.resource.data.diff(resource.data).affectedKeys()
                .hasOnly(['live', 'status', 'endedAtMs', 'packetCount', 'streams', 'files',
                          'context', 'events', 'stats', 'endReason', 'gaps'])
@@ -278,6 +281,26 @@ service cloud.firestore {
           && request.resource.data.status in ['recording', 'uploading', 'uploaded', 'failed'];
         // Research data: deletion goes through admin tooling (retention policy).
         allow delete: if false;
+
+        // The session's free text (context comment and note texts). It may
+        // identify the child, so linked tutors and admins read it; researchers
+        // never do. Only the recording tutor writes it.
+        match /notes/{docId} {
+          function validNotes(d) {
+            return docId == 'main'
+              && d.keys().hasOnly(['comment', 'notes'])
+              && (!('comment' in d) || (d.comment is string && d.comment.size() <= 500))
+              && (!('notes' in d) || (d.notes is list && d.notes.size() <= 1000));
+          }
+
+          allow read: if isLinked(childId) || isAdmin();
+          // getAfter: the session and its comment are created in one batch.
+          allow create, update: if isLinked(childId)
+            && getAfter(/databases/$(database)/documents/children/$(childId)/sessions/$(sessionId)).data.createdByUid
+                 == request.auth.uid
+            && validNotes(request.resource.data);
+          allow delete: if false;
+        }
       }
     }
 
@@ -313,6 +336,13 @@ service cloud.firestore {
       // linked once the batch is applied).
       allow delete: if signedIn()
         && request.auth.uid in getAfter(docPath('children', resource.data.childId)).data.tutorUids;
+    }
+
+    // ------------------------------------------------------- email throttle
+    // Per-address email counters kept by the email Cloud Functions (Admin
+    // SDK). Never readable or writable from the apps.
+    match /mailThrottle/{id} {
+      allow read, write: if false;
     }
 
     // -------------------------------------------------------------- audit log

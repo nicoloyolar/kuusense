@@ -1,14 +1,8 @@
 /// Firestore data model for Kuusense. Plain Dart (no Firebase dependency):
 /// times are stored as epoch milliseconds.
 ///
-/// Collections:
-///   studies/{studyId}                         Study
-///   studies/{studyId}/participants/{code}     Participant (doc id = code)
-///   studies/{studyId}/sessions/{sessionId}    RecordingSession
-///   studyCodes/{joinCode}                     StudyCode  (join-code lookup)
-///
-/// Storage:
-///   studies/{studyId}/sessions/{sessionId}/{raw,sync,events}.csv
+/// The Firestore and Storage layout is documented on [Collections] and
+/// [StoragePaths] (lib/src/models.dart).
 library;
 
 export 'src/models.dart';

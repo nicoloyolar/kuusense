@@ -410,6 +410,7 @@ describe('sessions', () => {
       { activity: 'swimming' },
       { present: ['grandma'] },
       { place: 'home', childName: 'Ana' },
+      { place: 'home', comment: 'Tomás estaba tranquilo' },
     ];
     for (const context of bad) {
       await assertFails(setDoc(sessionRef(carol(), 's2'), session({ createdByUid: 'carol', context })));
@@ -457,10 +458,63 @@ describe('sessions', () => {
   test('sessions cannot be deleted from the apps', async () => {
     await assertFails(deleteDoc(sessionRef(alice())));
   });
+  test('an uploaded session is final; a failed upload can be retried', async () => {
+    await assertSucceeds(updateDoc(sessionRef(alice()), { status: 'failed' }));
+    await assertSucceeds(updateDoc(sessionRef(alice()), { status: 'uploading' }));
+    await assertSucceeds(updateDoc(sessionRef(alice()), { status: 'uploaded', files: { 'raw.csv': 'p' } }));
+    await assertFails(updateDoc(sessionRef(alice()), { status: 'uploading' }));
+    await assertFails(updateDoc(sessionRef(alice()), { files: { 'raw.csv': 'other' } }));
+    await assertFails(updateDoc(sessionRef(alice()), { events: arrayUnion({ atMs: 9, kind: 'calmed' }) }));
+  });
+});
+
+describe('session notes (free text)', () => {
+  const notesRef = (ctx, sessionId = 's1', id = 'main') =>
+    doc(ctx.firestore(), 'children', C1, 'sessions', sessionId, 'notes', id);
+  const notes = { comment: 'Tomás llegó cansado', notes: [{ atMs: 5, text: 'se calmó con música' }] };
+
+  test('the recording tutor writes the notes; co-tutors and admins read them', async () => {
+    await assertSucceeds(setDoc(notesRef(alice()), notes));
+    await assertSucceeds(updateDoc(notesRef(alice()), { notes: arrayUnion({ atMs: 6, text: 'otra' }) }));
+    await assertSucceeds(getDoc(notesRef(alice())));
+    await assertSucceeds(getDoc(notesRef(carol())));
+    await assertSucceeds(getDoc(notesRef(frank())));
+  });
+  test('researchers, unlinked or deactivated tutors never read them', async () => {
+    await env.withSecurityRulesDisabled((ctx) => setDoc(notesRef(ctx), notes));
+    await assertFails(getDoc(notesRef(dave())));
+    await assertFails(getDoc(notesRef(bob())));
+    await assertFails(getDoc(notesRef(gina())));
+    await assertFails(getDoc(notesRef(eve())));
+    await assertFails(getDocs(collectionGroup(dave().firestore(), 'notes')));
+  });
+  test('only the recording tutor writes; fixed shape; never deleted', async () => {
+    await assertFails(setDoc(notesRef(carol()), notes));
+    await assertFails(setDoc(notesRef(frank()), notes));
+    await assertFails(setDoc(notesRef(dave()), notes));
+    await assertFails(setDoc(notesRef(alice(), 's1', 'other'), notes));
+    await assertFails(setDoc(notesRef(alice()), { ...notes, childName: 'Tomás' }));
+    await assertFails(setDoc(notesRef(alice()), { comment: 'x'.repeat(501) }));
+    await assertFails(setDoc(notesRef(alice()), { notes: 'texto' }));
+    await assertSucceeds(setDoc(notesRef(alice()), notes));
+    await assertFails(deleteDoc(notesRef(alice())));
+  });
+  test('a session and its comment are created in one batch', async () => {
+    const db = carol().firestore();
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'children', C1, 'sessions', 's2'), session({ createdByUid: 'carol' }));
+    batch.set(doc(db, 'children', C1, 'sessions', 's2', 'notes', 'main'), { comment: 'después del almuerzo' });
+    await assertSucceeds(batch.commit());
+  });
 });
 
 describe('storage', () => {
   const path = `children/${C1}/sessions/s1`;
+  const setStatus = (status, id = 's1', over = {}) => env.withSecurityRulesDisabled((ctx) =>
+    setDoc(doc(ctx.firestore(), 'children', C1, 'sessions', id), session({ status, ...over })));
+
+  // Files are uploaded while the session is 'uploading'.
+  beforeEach(() => setStatus('uploading'));
 
   test('the recording tutor uploads raw.csv', async () => {
     await assertSucceeds(uploadString(ref(alice().storage(), `${path}/raw.csv`), '1,1,1,EA,1,100,2.0\n'));
@@ -471,6 +525,20 @@ describe('storage', () => {
   test('other tutors and other file names are rejected', async () => {
     await assertFails(uploadString(ref(carol().storage(), `${path}/raw.csv`), 'x'));
     await assertFails(uploadString(ref(alice().storage(), `${path}/evil.html`), 'x'));
+  });
+  test('files are written only while uploading; uploaded files are final', async () => {
+    await setStatus('recording');
+    await assertFails(uploadString(ref(alice().storage(), `${path}/raw.csv`), 'x'));
+    await setStatus('uploading');
+    await assertSucceeds(uploadString(ref(alice().storage(), `${path}/raw.csv`), 'x'));
+    await setStatus('uploaded');
+    await assertFails(uploadString(ref(alice().storage(), `${path}/raw.csv`), 'tampered'));
+  });
+  test('a deactivated or unlinked recorder cannot upload', async () => {
+    await setStatus('uploading', 's3', { createdByUid: 'gina' });
+    await assertFails(uploadString(ref(gina().storage(), `children/${C1}/sessions/s3/raw.csv`), 'x'));
+    await setStatus('uploading', 's4', { createdByUid: 'bob' });
+    await assertFails(uploadString(ref(bob().storage(), `children/${C1}/sessions/s4/raw.csv`), 'x'));
   });
   test('a tutor uploads, replaces and removes their own JPEG or PNG photo', async () => {
     const photo = (ctx, name = 'photo-1.jpg') => ref(ctx.storage(), `tutors/alice/${name}`);
@@ -584,15 +652,14 @@ describe('tutor public cards', () => {
   });
 });
 
-describe('session comments', () => {
-  test('a session context may carry a short comment', async () => {
-    await assertSucceeds(updateDoc(sessionRef(alice()), {
-      context: { place: 'home', activity: 'rest', present: [], comment: 'Sensor en la muñeca izquierda' },
-    }));
-    await assertFails(updateDoc(sessionRef(alice()), {
-      context: { comment: 'x'.repeat(501) },
-    }));
-    await assertFails(updateDoc(sessionRef(alice()), { context: { comment: 42 } }));
+describe('email throttle', () => {
+  test('no app account reads or writes the email counters', async () => {
+    const ref = (ctx) => doc(ctx.firestore(), 'mailThrottle', 'h1');
+    await env.withSecurityRulesDisabled((ctx) => setDoc(ref(ctx), { count: 1, windowStartMs: 1, lastMs: 1 }));
+    for (const ctx of [alice(), dave(), frank(), eve()]) {
+      await assertFails(getDoc(ref(ctx)));
+      await assertFails(setDoc(ref(ctx), { count: 0, windowStartMs: 1, lastMs: 1 }));
+    }
   });
 });
 

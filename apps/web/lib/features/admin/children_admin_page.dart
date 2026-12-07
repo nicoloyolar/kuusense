@@ -345,7 +345,7 @@ class _ChildTutorsDialogState extends State<_ChildTutorsDialog> {
 
   Future<String>? _photoUrl(String? path) => path == null
       ? null
-      : _photoUrls.putIfAbsent(path, () => widget.repo.downloadUrl(path));
+      : _photoUrls.putIfAbsent(path, () => widget.repo.photoUrl(path));
 
   Future<void> _save() async {
     setState(() => _busy = true);

@@ -138,4 +138,34 @@ void main() {
     expect(back.email, 'a@b.cl');
     expect(back.active, isFalse);
   });
+
+  test('free text never goes on the session document', () {
+    const note = SessionEvent(atMs: 5, kind: 'note', note: 'Tomás se calmó');
+    const marker = SessionEvent(atMs: 6, kind: 'calmed');
+    final s = RecordingSession(
+      id: 's',
+      childId: 'c',
+      deviceId: 'd',
+      createdByUid: 'u',
+      startedAtMs: 1,
+      status: SessionStatus.recording,
+      context: const SessionContext(
+          place: SessionPlace.home, comment: 'Tomás llegó cansado'),
+      events: const [note, marker],
+    );
+    final doc = s.toMap().toString();
+    expect(doc, isNot(contains('Tomás')));
+    expect(note.toLocalMap()['note'], 'Tomás se calmó');
+
+    // Tutors and admins see it again, merged from SessionNotes.
+    final notes = SessionNotes(
+      comment: 'Tomás llegó cansado',
+      notes: SessionNotes.ofEvents(s.events),
+    );
+    final merged = RecordingSession.fromMap('s', s.toMap()).withNotes(notes);
+    expect(merged.context.comment, 'Tomás llegó cansado');
+    expect(merged.context.place, SessionPlace.home);
+    expect(merged.events.first.note, 'Tomás se calmó');
+    expect(merged.events.last.note, isNull);
+  });
 }

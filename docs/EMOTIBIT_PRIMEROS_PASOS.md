@@ -49,6 +49,9 @@ make record ARGS="--seconds 300"   # graba 5 minutos
 Cada sesión queda en `recordings/<fecha-hora>/`:
 - `raw.csv`: paquetes tal cual los envía el EmotiBit (mismo formato que su microSD).
 - `sync.csv`: correspondencia entre el reloj del EmotiBit y la hora real.
+- `events.csv`: eventos marcados (desde la terminal queda solo con el encabezado; lo llena la app).
+- `signals.csv`: resumen de un valor por segundo, para los gráficos de la web.
+- `stats.json`: cifras de toda la sesión (rangos, pérdida de paquetes, batería).
 - `resumen.txt`: la tabla final de estadísticas.
 
 `recordings/` está excluido de git porque son datos fisiológicos.
@@ -56,6 +59,10 @@ Cada sesión queda en `recordings/<fecha-hora>/`:
 Para analizar una grabación después, o un archivo de la microSD del EmotiBit:
 ```bash
 make emotibit ARGS="analyze recordings/2026-11-25T10-00-00/raw.csv"
+```
+Para regenerar `signals.csv` y `stats.json` de una grabación existente:
+```bash
+make emotibit ARGS="preview recordings/2026-11-25T10-00-00"
 ```
 
 ## 5. Checklist de validación
@@ -72,8 +79,8 @@ Estas respuestas cierran los puntos "no verificados" de [ARCHITECTURE.md](ARCHIT
 - [ ] **Estabilidad:** falta una grabación de 10 a 15 minutos. El dispositivo se reinició dos veces al manipularlo; puede ser el conector de la batería.
 - [x] **Sincronización de reloj:** llega `RD` cada ~5,1 s. El dispositivo deja nuestros `TL`/`TU` en el flujo y los confirma con `AK`.
 - [ ] **Batería:** B% llega cada ~5 s. Bajó ~17 % en 23 minutos sin cargar; falta medirlo en una sesión de 15 minutos.
-- [ ] **Respaldo en microSD:** pendiente.
-- [ ] **DataParser oficial:** falta comprobar que abre nuestro `raw.csv`.
+- [x] **Respaldo en microSD:** descartado (07-12-2026), porque exige un paso manual.
+- [x] **DataParser oficial:** abre nuestro `raw.csv` (v1.16.24) y nuestra separación por señal reproduce su resultado (`packages/emotibit/tool/compare_dataparser.dart`).
 
 Sesiones sugeridas para el análisis:
 1. ~~5 minutos en reposo (sentado, brazo quieto).~~ Hecha.

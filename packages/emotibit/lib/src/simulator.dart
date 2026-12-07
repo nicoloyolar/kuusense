@@ -10,8 +10,11 @@ import 'type_tags.dart';
 /// streams synthetic physiology. Lets the whole platform be developed and
 /// tested without hardware.
 ///
-/// Sampling rates are approximations of EmotiBit defaults (EDA ~15 Hz,
-/// PPG/IMU ~25 Hz, temperature ~7.5 Hz); adjust if the real device differs.
+/// Sampling rates match the real device (EDA 15 Hz, PPG/IMU 25 Hz,
+/// temperature 7.5 Hz), but the tags do not: it sends T0, which the real
+/// EmotiBit (fw 1.14.0) never sends, and lacks T1, TH, EL, the magnetometer
+/// (MX/MY/MZ), SA/SR/SF, EM and BV. Set aside since real-hardware testing
+/// began; update it before relying on it again.
 class EmotiBitSimulator {
   EmotiBitSimulator({
     this.deviceId = 'SIM-0001',

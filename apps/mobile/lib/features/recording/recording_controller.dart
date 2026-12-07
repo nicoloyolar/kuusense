@@ -44,12 +44,6 @@ class RecordingController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void clearChild() {
-    childId = null;
-    childLabel = null;
-    notifyListeners();
-  }
-
   // ---------------------------------------------------------------- device
   EmotiBitConnection? connection;
   StreamSubscription<EmotiBitPacket>? _packetSub;
@@ -366,9 +360,10 @@ class RecordingController extends ChangeNotifier {
           : text.substring(0, text.length.clamp(0, SessionEvent.maxNoteLength)),
     );
     if (events.length >= SessionEvent.maxPerSession) return;
-    // events.csv keeps the machine id; the note text goes after a colon.
-    _recorder!.mark(event.note == null ? kind : '$kind:${event.note}');
-    connection?.sendUserNote(event.label); // also lands on the device's SD file
+    // Only the machine id: note text may identify the child, so it never
+    // goes into the uploaded files or to the device (see SessionNotes).
+    _recorder!.mark(kind);
+    connection?.sendUserNote(BehaviorCatalog.labelOf(kind));
     events.add(event);
     _saveMeta();
     repo

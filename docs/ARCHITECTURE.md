@@ -9,7 +9,7 @@ KúuSense anticipa episodios de desregulación emocional en NNA con TEA usando l
 ```
 kuusense/
 ├── apps/
-│   ├── mobile/            App Flutter (iOS/Android) para tutores y modo niño
+│   ├── mobile/            App Flutter (iOS/Android) para tutores (modo niño planeado, Fase 2)
 │   └── web/               Plataforma web Flutter para investigadores y admin
 ├── packages/
 │   ├── emotibit/          Comunicación con el EmotiBit, en Dart puro (sin Flutter)
@@ -19,7 +19,7 @@ kuusense/
 │   ├── design/            Tokens de identidad visual (fuente de verdad) y CSS para la landing
 │   └── kuusense_ui/       Tema, logo, assets y validaciones para las apps Flutter
 ├── tools/
-│   ├── emotibit_cli/      Herramienta de terminal: scan, monitor, record, analyze, simulate
+│   ├── emotibit_cli/      Herramienta de terminal: scan, monitor, record, analyze, preview, simulate
 │   └── design_tokens/     Generador: tokens.json → Dart + CSS (`make tokens`)
 ├── firebase/              Reglas de seguridad, índices y sus tests
 └── docs/                  Requisitos, plan, arquitectura y guías
@@ -40,7 +40,7 @@ tools/emotibit_cli ▶ packages/emotibit
 - **`packages/emotibit` no sabe nada de Firebase, de la app ni de Flutter.** Solo habla con el dispositivo. Por eso lo usan igual la app móvil, la herramienta de terminal y los tests, y sirve también en un computador de captura de laboratorio.
 - **La web solo usa `package:emotibit/format.dart`**: lectura de archivos (paquetes, tipos de señal, separación de `raw.csv` por señal). Esa biblioteca no importa `dart:io` y nunca se conecta al dispositivo. La web jamás importa `package:emotibit/emotibit.dart`.
 - **Identidad visual:** las apps no escriben colores ni tamaños a mano. Todo sale de `shared/design/tokens.json` (ver [shared/README.md](../shared/README.md)).
-- **Autenticación:** las pantallas dependen de la interfaz `AuthService`. Integrar Firebase Auth es implementar esa interfaz. Hoy las apps usan `NotConfiguredAuthService`, que responde "aún no disponible".
+- **Autenticación:** las pantallas dependen de la interfaz `AuthService`. Las dos apps usan `FirebaseAuthService`, la implementación con Firebase Auth (en `kuusense_firebase`).
 - **Organización de las apps:** cada funcionalidad vive en `lib/features/<nombre>/` (por ejemplo `features/auth/`).
 - Todo el acceso a Firestore y Storage pasa por `kuusense_firebase`. Si algún día se cambia de nube, el cambio queda en un solo lugar.
 
@@ -62,9 +62,13 @@ EmotiBit ──WiFi (UDP/TCP)──▶ App móvil del tutor ──▶ Firebase �
 | `packet.dart` | Lee y escribe paquetes EmotiBit |
 | `type_tags.dart` | Catálogo de tipos de paquete (EA = EDA, PG = PPG verde, etc.) |
 | `host.dart` | Descubre, conecta, mantiene viva la conexión y sincroniza el reloj. Tiene modo diagnóstico |
-| `recorder.dart` | Graba sesiones en disco (raw, sync, events) |
+| `recorder.dart` | Graba sesiones en disco (raw, sync, events y, al terminar, signals) |
 | `stats.dart` | Frecuencia real, rangos y paquetes perdidos por señal |
-| `simulator.dart` | EmotiBit simulado para desarrollar y testear sin hardware |
+| `split.dart` | Separa `raw.csv` en un archivo por señal, como el DataParser oficial |
+| `preview.dart` | Resumen por segundo (`signals.csv`) y cifras de la sesión (`stats`) |
+| `simulator.dart` | EmotiBit simulado para desarrollar y testear sin hardware. **No refleja el dispositivo real:** envía `T0` y no envía `T1`, `TH`, `EL`, magnetómetro, `SA`/`SR`/`SF`, `EM` ni `BV` (las frecuencias sí coinciden). Quedó en pausa desde que se usa el EmotiBit real |
+
+`format.dart` es la puerta de entrada para la web: exporta solo lo que trabaja con archivos ya leídos (`packet`, `type_tags`, `split`, `preview`, `stats`), sin `dart:io`.
 
 ### Protocolo (resumen)
 
@@ -95,7 +99,7 @@ Verificado contra el firmware oficial (`EmotiBit_FeatherWing/EmotiBitWiFi.cpp`, 
 ### Formato de una sesión grabada
 - `raw.csv`: líneas tal cual las envía el EmotiBit, compatibles con el **EmotiBit DataParser** oficial.
 - `sync.csv`: pares `host_epoch_ms,device_ms` (~1/s) para pasar el reloj del dispositivo (ms desde el encendido) a hora real.
-- `events.csv`: eventos marcados durante la sesión, con la hora del teléfono y la del dispositivo. Guarda el id de la conducta (`crisisStart`, `note:texto`); un error se corrige con una línea `undo:<id>`, sin borrar. Los cortes de conexión quedan como `gap_start` y `gap_end`. En iOS, las salidas de la app durante la grabación quedan como `app_background` y `app_foreground`; si el EmotiBit se corta por eso, el tramo sin datos (`gaps`) parte desde `app_background`.
+- `events.csv`: eventos marcados durante la sesión, con la hora del teléfono y la del dispositivo. Guarda solo el id de la conducta (`crisisStart`, `note`), nunca el texto de la nota; un error se corrige con una línea `undo:<id>`, sin borrar. Los cortes de conexión quedan como `gap_start` y `gap_end`. En iOS, las salidas de la app durante la grabación quedan como `app_background` y `app_foreground`; si el EmotiBit se corta por eso, el tramo sin datos (`gaps`) parte desde `app_background`.
 - **Aviso de pausa (solo iOS):** iOS suspende la app en segundo plano y la grabación se detiene. Al salir de la app durante una grabación, el teléfono programa avisos locales (a los 0, 2 y 4 minutos) para volver; se cancelan al volver o al detener la grabación. No incluyen el nombre del NNA porque se ven en la pantalla bloqueada. Lado Dart: `apps/mobile/lib/features/recording/pause_reminders.dart`; lado nativo: `PauseReminders` en `ios/Runner/AppDelegate.swift`. Android no lo necesita (servicio en primer plano).
 - `signals.csv`: resumen de un valor por segundo (frecuencia cardíaca, EDA, temperatura de la piel, intensidad de movimiento y batería) para los gráficos de la web. Lo genera el grabador al terminar, o `emotibit preview <carpeta>` para una grabación existente. Las cifras de toda la sesión (rango de cada señal, respuestas de EDA, pérdida de paquetes y batería) van en el campo `stats` de la sesión en Firestore.
 - **Separación por señal** (`splitRawByTag` en `packages/emotibit/lib/src/split.dart`): convierte `raw.csv` en un archivo por señal con el mismo formato que el DataParser oficial (`LocalTimestamp,EmotiBitTimestamp,PacketNumber,DataLength,TypeTag,ProtocolVersion,DataReliability,<valor>`), una fila por muestra. Las muestras de un paquete se reparten desde el paquete anterior, igual que el DataParser. La hora real sale de los intercambios RD→TU registrados en `raw.csv` (punto medio del viaje de ida y vuelta, recta ajustada por época de reinicio); sin ellos usa `sync.csv`. Comparado con el DataParser en la sesión del 25-11: valores y hora del dispositivo idénticos, hora real a 5 ms como máximo. `dart run tool/compare_dataparser.dart <carpeta>` repite la comparación.
@@ -106,14 +110,16 @@ Verificado contra el firmware oficial (`EmotiBit_FeatherWing/EmotiBitWiFi.cpp`, 
 ## Firebase
 
 - **Auth:** correo y contraseña. Sin acceso anónimo.
+- **Correos** (Cloud Functions en `firebase/functions`, Node 22): KúuSense envía sus propios correos desde `no-reply@kuusense.cl` (SMTP de Hostinger), todos con el mismo diseño (`shared/email/layout.html`, colores desde `tokens.json` con `make tokens`). Hoy: bienvenida al crear una cuenta, reenvío de acceso (los pide el admin, función `sendAccountEmail`) y "¿Olvidaste tu contraseña?" (`requestPasswordReset`, abierta, no revela si el correo tiene cuenta). El enlace para elegir contraseña lo genera Firebase Auth y vence en 1 hora. Límite contra spam: 5 correos por hora por dirección y uno por minuto (contadores en `mailThrottle`, inaccesible para las apps). La contraseña SMTP vive en Secret Manager (`SMTP_PASSWORD`), nunca en el repositorio. En los emuladores no se envía nada: el correo y su enlace quedan en el log. Firebase bloquea editar sus propias plantillas en este proyecto, por eso no se usan. Publicar: `make deploy-functions-test`.
 - **Firestore:** solo metadatos y valores resumidos. **Nunca** se guardan muestras de alta frecuencia.
 - **Storage:** archivos de las sesiones en `children/{childId}/sessions/{sessionId}/` (`raw.csv`, `sync.csv`, `events.csv`, `signals.csv`). CORS de solo lectura (GET) para la web publicada y `localhost:5050`, definido en `firebase/storage-cors.json` y aplicado con `gcloud storage buckets update --cors-file`.
 - **Permiso necesario en cada proyecto real:** las reglas de Storage consultan Firestore (¿es staff?, ¿quién grabó la sesión?), así que el agente de servicio de Storage (`service-<número>@gcp-sa-firebasestorage.iam.gserviceaccount.com`) necesita el rol `roles/firebaserules.firestoreServiceAgent`. Publicando las reglas desde la terminal no se otorga solo; sin él, nadie puede leer ni subir archivos de sesiones. Ya está otorgado en `kuusense-test`.
 - **Importar una grabación de la terminal:** `make import-session DIR=recordings/<fecha> CHILD=<childId>` la sube a `kuusense-test` como si la hubiera subido la app.
+- **Otros scripts de administración** (`firebase/admin/`, se corren desde `firebase/` con `node`): `backfill-tutor-cards.mjs` crea o refresca las tarjetas públicas de los tutores (se usó una vez para los tutores anteriores a las tarjetas) y `move-session-notes.mjs` saca el texto libre de las sesiones grabadas antes del 07-12-2026 y lo deja en `notes/main` (por defecto solo muestra lo que haría; con `--apply` lo escribe).
 - **Reglas** con tests automáticos en `firebase/test/`.
 - Desarrollo local con emuladores (proyecto `demo-kuusense`), sin un proyecto real.
 
-### Modelo de datos (Fase 0)
+### Modelo de datos
 
 Definido en `packages/kuusense_models/lib/src/models.dart`.
 
@@ -124,7 +130,8 @@ Definido en `packages/kuusense_models/lib/src/models.dart`.
 | `staff/{uid}` | Rol (investigador o admin), nombre, correo, si está activo y fecha de creación. Los investigadores los crea, edita y desactiva el admin desde la web (mantenedor de Investigadores). Los admins se crean solo con herramientas de administración (`make staff`) | El propio usuario y el admin |
 | `children/{id}` | **Parte de investigación del NNA:** código seudónimo (`N-4F7Q`), año de nacimiento, cuadrante de Dunn, responsable, tutores vinculados y fecha de confirmación del consentimiento | Tutores vinculados y staff |
 | `children/{id}/private/profile` | **Parte privada:** apodo, avatar predefinido (sin fotos) y fecha de nacimiento completa (`AAAA-MM-DD`, opcional en registros antiguos). La parte de investigación solo tiene el año | Tutores vinculados y admin (nunca investigadores) |
-| `children/{id}/sessions/{id}` | Metadatos de cada grabación | Tutores vinculados y staff |
+| `children/{id}/sessions/{id}` | Metadatos de cada grabación, sin texto libre | Tutores vinculados y staff |
+| `children/{id}/sessions/{id}/notes/main` | Texto libre de la sesión: el comentario de contexto y el texto de las notas (puede identificar al NNA) | Tutores vinculados y admin; nunca investigadores. Solo lo escribe el tutor que grabó |
 | `invites/{código}` | Código de invitación de 6 caracteres, válido por 48 h y de un solo uso | Se consulta por código exacto, nunca se lista |
 | `auditLog/{id}` | Registro de acceso a datos: quién (`actorUid`), cuándo, acción (`downloadFile` o `exportDataset`), sesiones (`childId/sessionId`), archivos o contenido y un resumen de filtros. Solo se agregan entradas | Lo escribe cualquier staff activo a su nombre; lo lee solo el admin. Nadie lo edita ni lo borra |
 
@@ -133,7 +140,7 @@ Definido en `packages/kuusense_models/lib/src/models.dart`.
 **Roles:** administrador, investigador y tutor. Una misma cuenta puede tener más de uno (por ejemplo, admin y tutor).
 
 **Permisos principales:**
-- **Solo el admin crea tutores**, desde la plataforma web (sección Tutores). La app no tiene registro. La cuenta se crea con una contraseña aleatoria y el tutor recibe un correo para elegir la suya. Se hace con una segunda instancia de Firebase en el navegador, sin Cloud Functions. Si el correo ya tiene cuenta (por ejemplo, alguien del staff), se habilita con `make tutor`.
+- **Solo el admin crea tutores**, desde la plataforma web (sección Tutores). La app no tiene registro. La cuenta se crea con una contraseña aleatoria y el tutor recibe un correo para elegir la suya. **Excepción del periodo de pruebas:** la web publicada en `kuusense-test` se compila con `TEST_PASSWORD`; ahí las cuentas nuevas (tutores e investigadores) reciben la contraseña compartida y no se envía correo. `make test-password` pone esa contraseña a todas las cuentas de `kuusense-test`. Nunca en producción. Se hace con una segunda instancia de Firebase en el navegador, sin Cloud Functions. Si el correo ya tiene cuenta (por ejemplo, alguien del staff), se habilita con `make tutor`.
 - El admin edita y **desactiva** tutores (no los borra). Un tutor desactivado conserva sus vínculos, pero las reglas le niegan todo acceso a NNA, sesiones e invitaciones.
 - **El NNA lo registra un tutor (app) o el admin (web, sección NNA) eligiendo el tutor responsable.** Ambos usan el mismo formulario compartido (`KuuChildForm` en `shared/kuusense_ui`), con confirmación de consentimiento.
 - El admin edita al NNA, elige qué tutores lo acompañan y quién es el responsable, y puede eliminarlo. Lee el apodo, el avatar y la fecha de nacimiento; los investigadores nunca.
@@ -142,7 +149,9 @@ Definido en `packages/kuusense_models/lib/src/models.dart`.
 - Para unirse, un tutor se agrega a sí mismo y borra la invitación en la misma operación. Así la invitación no se reutiliza, sin necesidad de Cloud Functions.
 - Los investigadores leen la parte de investigación y todas las sesiones, pero nunca la parte privada ni los datos de los tutores. No modifican nada.
 - La foto de perfil del tutor (JPEG o PNG, menos de 2 MB, unos 512 px) la sube, cambia o quita el propio tutor. La ven él, el admin y los otros tutores activos (los que comparten un NNA la encuentran en su tarjeta pública). Nunca los investigadores. Los NNA no tienen fotos, solo avatares predefinidos.
-- Solo el teléfono que grabó una sesión sube sus archivos. Los datos crudos solo los descarga el staff.
+- Solo el teléfono que grabó una sesión sube sus archivos, mientras su tutor siga activo y vinculado y solo durante la subida. Una sesión subida queda **final**: ni sus datos ni sus archivos se pueden cambiar. Los datos crudos solo los descarga el staff.
+- El texto libre (comentario y notas) nunca va en la sesión, en los archivos subidos ni en el EmotiBit: va aparte, en `notes/main`. Los investigadores ven que hubo una nota y su hora, no el texto, y la exportación no lo incluye.
+- La web descarga los archivos con la sesión del usuario (nunca con enlaces públicos permanentes), así que las reglas se aplican a cada descarga. Los enlaces permanentes solo se usan para las fotos de los tutores.
 - **Exportación del dataset** (web, sección Exportar, investigadores y admin): filtra las sesiones subidas (NNA, período, duración mínima, pérdida de datos, incompletas) y arma un ZIP en el navegador, sin servicios adicionales: `LEEME.txt`, `sesiones.csv`, `conductas.csv`, `cortes.csv` y una carpeta por sesión (`<código NNA>/<fecha_hora>_<id>/`) con `eventos.csv`, `senales/<TAG>.csv`, `raw.csv`, `sync.csv` y `resumen_por_segundo.csv` según lo elegido. Solo datos seudónimos. Código en `apps/web/lib/features/export/`.
 - **Auditoría** (web, sección Auditoría, solo admin): cada exportación y cada descarga de un archivo suelto se registra en `auditLog` **antes** de descargar; si no se puede registrar, no se descarga. Límite: lo escribe la propia web, así que alguien con conocimientos técnicos podría descargar archivos de Storage sin pasar por el registro. Para hacerlo infalible habría que servir las descargas desde Cloud Functions (plan pagado).
 - Las sesiones no se borran desde las apps. La eliminación queda sujeta a la política de retención, que se implementará con herramientas de administración.
@@ -153,6 +162,6 @@ Definido en `packages/kuusense_models/lib/src/models.dart`.
    - **Cortes:** 5 s sin datos del EmotiBit cuentan como un corte. La grabación sigue y la app busca el mismo dispositivo cada 3 s, primero en su última IP y después por broadcast, durante un máximo de 5 minutos.
    - **Segundo plano:** en Android, un servicio en primer plano con notificación mantiene la grabación con la pantalla apagada. En iPhone, Apple no lo permite: la pantalla queda encendida y se puede oscurecer desde la app.
    - **Subida:** una cola en disco sube las sesiones pendientes al abrir la app, cada 2 minutos y al terminar cada grabación.
-   - **Pendiente de probar con el hardware real.**
-3. Borrar por completo la cuenta de un tutor (Auth) requiere herramientas de administración; desde la web solo se desactiva. El texto del correo de acceso es la plantilla de "restablecer contraseña" de Firebase (se puede personalizar en la consola).
+   - Ya se usaron en sesiones reales desde un iPhone con el EmotiBit (26-11, por hotspot del iPhone; 27-11, con 2 NNA). Falta comprobar en terreno los casos límite (cortes largos, salir de la app, subida sin internet), como parte de la ronda final de pruebas.
+3. Borrar por completo la cuenta de un tutor (Auth) requiere herramientas de administración; desde la web solo se desactiva.
 4. Al eliminar un NNA, sus sesiones quedan guardadas de forma seudónima hasta que exista la herramienta de retención.

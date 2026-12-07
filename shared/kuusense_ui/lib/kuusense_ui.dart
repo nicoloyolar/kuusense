@@ -6,6 +6,7 @@ export 'src/avatars.dart';
 export 'src/brand.dart';
 export 'src/child_form.dart';
 export 'src/dialogs.dart';
+export 'src/feedback.dart';
 export 'src/format.dart';
 export 'src/person_avatar.dart';
 export 'src/generated/tokens.g.dart';

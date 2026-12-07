@@ -105,13 +105,15 @@ void main() {
       final sessions = zip['$root/sesiones.csv']!.trim().split('\n');
       expect(sessions, hasLength(2));
       expect(sessions[1], startsWith('N-WFAM,2018,seeking,abcdef123,'));
-      expect(sessions[1], contains('"Sensor en el dedo, ""tranquilo"""'));
       expect(sessions[1], contains(',home,rest,family,'));
+      // Free text (legacy session documents) is never exported.
+      expect(zip.values.join(), isNot(contains('tranquilo')));
+      expect(zip.values.join(), isNot(contains('afuera')));
 
-      // Events sorted by time; text with commas is quoted.
+      // Events sorted by time; notes appear without their text.
       final events = zip['$root/conductas.csv']!.trim().split('\n');
-      expect(events[1], contains(',1.0,note,Nota,"ruido, afuera"'));
-      expect(events[2], contains(',2.0,crying,Llanto,'));
+      expect(events[1], endsWith(',1.0,note,Nota'));
+      expect(events[2], endsWith(',2.0,crying,Llanto'));
       expect(
         zip['$root/cortes.csv']!.trim().split('\n')[1],
         'N-WFAM,abcdef123,${start + 10000},${start + 15000},5',

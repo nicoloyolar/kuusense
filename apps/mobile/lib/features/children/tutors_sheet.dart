@@ -51,7 +51,7 @@ class _TutorsSheetState extends State<_TutorsSheet> {
 
   Future<String>? _photoUrl(String? path) => path == null
       ? null
-      : _photoUrls.putIfAbsent(path, () => repo.downloadUrl(path));
+      : _photoUrls.putIfAbsent(path, () => repo.photoUrl(path));
 
   Future<void> _unlink(String uid, String name) async {
     final ok = await confirmDialog(

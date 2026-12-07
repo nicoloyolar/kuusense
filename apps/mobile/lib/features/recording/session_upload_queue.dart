@@ -55,7 +55,7 @@ class PendingSession {
     'streams': streams,
     'stats': stats,
     'gaps': [for (final g in gaps) g.toMap()],
-    'events': [for (final e in events) e.toMap()],
+    'events': [for (final e in events) e.toLocalMap()],
   };
 
   factory PendingSession.fromJson(Map<String, dynamic> m) => PendingSession(
@@ -220,6 +220,11 @@ class SessionUploadQueue extends ChangeNotifier {
         // Full list again, in case a live event write was lost offline.
         'events': [for (final e in meta.events) e.toMap()],
       });
+      await repo.saveSessionNotes(
+        meta.childId,
+        id,
+        SessionNotes.ofEvents(meta.events),
+      );
       final files = <String, String>{};
       for (final f in SessionRecorder.filesIn(dir)) {
         if (!await f.exists()) continue;

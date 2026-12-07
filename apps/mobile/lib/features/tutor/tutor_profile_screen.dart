@@ -422,7 +422,7 @@ class _PhotoAvatar extends StatelessWidget {
                   right: 0,
                   bottom: 0,
                   child: Container(
-                    padding: const EdgeInsets.all(8),
+                    padding: const EdgeInsets.all(KuuSpacing.sm),
                     decoration: BoxDecoration(
                       color: scheme.primary,
                       shape: BoxShape.circle,

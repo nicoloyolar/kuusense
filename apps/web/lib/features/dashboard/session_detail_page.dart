@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:kuusense_firebase/kuusense_firebase.dart';
 import 'package:kuusense_ui/kuusense_ui.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../common/data_table.dart';
+import '../common/feedback.dart';
+import '../export/browser_download.dart';
 import '../common/panel.dart';
 import 'session_cells.dart';
 import 'signals_card.dart';
@@ -18,6 +19,7 @@ class SessionDetailView extends StatefulWidget {
     required this.sessionId,
     required this.childCode,
     required this.onBack,
+    this.showNotes = false,
   });
 
   final KuusenseRepository repo;
@@ -25,6 +27,10 @@ class SessionDetailView extends StatefulWidget {
   final String sessionId;
   final String childCode;
   final VoidCallback onBack;
+
+  /// Shows the session's free text (comment and notes). Admins only:
+  /// researchers cannot read it.
+  final bool showNotes;
 
   @override
   State<SessionDetailView> createState() => _SessionDetailViewState();
@@ -35,15 +41,31 @@ class _SessionDetailViewState extends State<SessionDetailView> {
     widget.childId,
     widget.sessionId,
   );
+  late final Stream<SessionNotes> _notes = widget.showNotes
+      ? widget.repo
+            .watchSessionNotes(widget.childId, widget.sessionId)
+            .handleError((Object e) => debugPrint('notes not loaded: $e'))
+      : Stream.value(SessionNotes.empty);
 
   @override
   Widget build(BuildContext context) {
+    return StreamBuilder<SessionNotes>(
+      stream: _notes,
+      builder: (context, notes) => _build(context, notes.data),
+    );
+  }
+
+  Widget _build(BuildContext context, SessionNotes? notes) {
     return StreamBuilder<RecordingSession?>(
       stream: _session,
       builder: (context, snap) {
         if (snap.hasError) {
-          return Center(
-            child: Text('No se pudo cargar la sesión.\n${snap.error}'),
+          debugPrint('session not loaded: ${snap.error}');
+          return const Center(
+            child: Text(
+              'No se pudo cargar la sesión. Revisa tu conexión e inténtalo '
+              'de nuevo.',
+            ),
           );
         }
         if (!snap.hasData) {
@@ -51,11 +73,12 @@ class _SessionDetailViewState extends State<SessionDetailView> {
               ? const Center(child: CircularProgressIndicator())
               : const Center(child: Text('La sesión no existe.'));
         }
-        final s = snap.data!;
+        final s = snap.data!.withNotes(notes ?? SessionNotes.empty);
         final day = formatDayHeading(
           DateTime.fromMillisecondsSinceEpoch(s.startedAtMs),
         );
         final details = _Details(session: s);
+        final events = _Events(session: s, showNotes: widget.showNotes);
         final files = _Files(repo: widget.repo, session: s);
         return KuuPageBody(
           children: [
@@ -94,7 +117,7 @@ class _SessionDetailViewState extends State<SessionDetailView> {
                   ? Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Expanded(flex: 3, child: _Events(session: s)),
+                        Expanded(flex: 3, child: events),
                         const SizedBox(width: KuuSpacing.md),
                         Expanded(
                           flex: 2,
@@ -110,7 +133,7 @@ class _SessionDetailViewState extends State<SessionDetailView> {
                     )
                   : Column(
                       children: [
-                        _Events(session: s),
+                        events,
                         const SizedBox(height: KuuSpacing.md),
                         details,
                         const SizedBox(height: KuuSpacing.md),
@@ -193,8 +216,9 @@ class _Figures extends StatelessWidget {
 // ------------------------------------------------------------------ events
 
 class _Events extends StatelessWidget {
-  const _Events({required this.session});
+  const _Events({required this.session, required this.showNotes});
   final RecordingSession session;
+  final bool showNotes;
 
   @override
   Widget build(BuildContext context) {
@@ -241,14 +265,15 @@ class _Events extends StatelessWidget {
               ],
             ),
           ),
-          KuuColumn(
-            label: 'Nota',
-            flex: 4,
-            cell: (e) =>
-                e.kind == BehaviorCatalog.noteId && (e.note ?? '').isNotEmpty
-                ? Tooltip(message: e.note!, child: Text(e.note!))
-                : const MutedText('—'),
-          ),
+          if (showNotes)
+            KuuColumn(
+              label: 'Nota',
+              flex: 4,
+              cell: (e) =>
+                  e.kind == BehaviorCatalog.noteId && (e.note ?? '').isNotEmpty
+                  ? Tooltip(message: e.note!, child: Text(e.note!))
+                  : const MutedText('—'),
+            ),
         ],
       ),
     );
@@ -357,11 +382,21 @@ class _Files extends StatelessWidget {
         sessions: [AuditEntry.sessionKey(session)],
         files: [name],
       );
-      final url = await repo.downloadUrl(path);
-      await launchUrl(Uri.parse(url));
+      // Fetched with the signed-in account (never a public link), so the
+      // security rules apply to every download.
+      final bytes = await repo.fileBytes(path);
+      if (bytes == null) throw StateError('empty file');
+      saveBytes(
+        bytes,
+        '${session.childId}_${session.id}_$name',
+        mime: 'text/csv',
+      );
     } catch (e) {
+      debugPrint('download failed: $e');
       messenger.showSnackBar(
-        SnackBar(content: Text('No se pudo descargar: $e')),
+        SnackBar(
+          content: Text('No se pudo descargar el archivo. ${errorMessage(e)}'),
+        ),
       );
     }
   }

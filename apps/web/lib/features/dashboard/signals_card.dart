@@ -90,7 +90,7 @@ class _SignalsCardState extends State<SignalsCard> {
                 }
                 if (snap.hasError) {
                   return _Note(
-                    'No se pudieron cargar las señales: ${snap.error}',
+                    'No se pudieron cargar las señales. Revisa tu conexión e inténtalo de nuevo.',
                   );
                 }
                 final points = snap.data!;
