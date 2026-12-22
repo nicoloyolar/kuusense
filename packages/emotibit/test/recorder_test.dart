@@ -33,7 +33,14 @@ void main() {
     expect(raw.endsWith('1200,3,1,B%,1,100,88\n'), isTrue);
     expect(await File('${dir.path}/signals.csv').exists(), isTrue);
     expect(await File('${dir.path}/events.csv').exists(), isTrue);
+    final quality = await File('${dir.path}/quality.csv').readAsString();
+    expect(quality.split('\n').first, SignalQualityMonitor.csvHeader);
     expect(r.files.every((f) => f.existsSync()), isTrue);
+    expect(r.files.map((f) => f.uri.pathSegments.last), contains('quality.csv'));
+    final stats = r.statsJson();
+    expect(stats['quality'], isA<Map<String, Object>>());
+    expect((stats['quality'] as Map)['windows'], 1);
+    expect(stats['lossPercent'], isNotNull);
   });
 
   test('recover returns null without raw.csv', () async {

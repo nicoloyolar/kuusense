@@ -8,12 +8,12 @@
 // write. Safe to run twice.
 //
 // Usage (from firebase/), with Application Default Credentials:
-//   node admin/move-session-notes.mjs --project kuusense-test [--apply]
+//   node admin/move-session-notes.mjs --project kuusense-cl [--apply]
 import { initializeApp, applicationDefault } from 'firebase-admin/app';
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 import { getStorage } from 'firebase-admin/storage';
 
-const ALLOWED_PROJECTS = { 'kuusense-test': 'kuusense-test.firebasestorage.app' };
+const ALLOWED_PROJECTS = { 'kuusense-cl': 'kuusense-cl.firebasestorage.app' };
 
 const argv = process.argv.slice(2);
 const projectId = argv[argv.indexOf('--project') + 1];

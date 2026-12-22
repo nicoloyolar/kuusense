@@ -6,7 +6,8 @@ import 'package:kuusense_ui/kuusense_ui.dart';
 
 /// Per-second charts of a session (heart rate, EDA, skin temperature and
 /// movement) read from its `signals.csv`, with the marked events as vertical
-/// lines and the session figures as headline numbers.
+/// lines and the session figures as headline numbers. Heart rate and EDA are
+/// shaded where `quality.csv` rates them doubtful or unusable.
 class SignalsCard extends StatefulWidget {
   const SignalsCard({super.key, required this.repo, required this.session});
   final KuusenseRepository repo;
@@ -24,7 +25,14 @@ class _SignalsCardState extends State<SignalsCard> {
   late Future<List<SignalPoint>> _points = widget.repo.loadSignals(
     widget.session,
   );
+  late Future<List<QualityPoint>> _quality = _loadQuality();
   String? _loadedPath;
+  String? _loadedQualityPath;
+
+  /// Quality is an extra layer: if it fails, the charts still show.
+  Future<List<QualityPoint>> _loadQuality() => widget.repo
+      .loadQuality(widget.session)
+      .catchError((Object _) => const <QualityPoint>[]);
 
   @override
   void didUpdateWidget(SignalsCard old) {
@@ -35,12 +43,18 @@ class _SignalsCardState extends State<SignalsCard> {
       _loadedPath = path;
       _points = widget.repo.loadSignals(widget.session);
     }
+    final qualityPath = widget.session.files[StoragePaths.qualityFile];
+    if (qualityPath != _loadedQualityPath) {
+      _loadedQualityPath = qualityPath;
+      _quality = _loadQuality();
+    }
   }
 
   @override
   void initState() {
     super.initState();
     _loadedPath = widget.session.files[StoragePaths.signalsFile];
+    _loadedQualityPath = widget.session.files[StoragePaths.qualityFile];
   }
 
   @override
@@ -71,7 +85,7 @@ class _SignalsCardState extends State<SignalsCard> {
                 const Spacer(),
                 if (st != null)
                   Text(
-                    _quality(st),
+                    _figures(st),
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
                     ),
@@ -79,8 +93,13 @@ class _SignalsCardState extends State<SignalsCard> {
               ],
             ),
             const SizedBox(height: KuuSpacing.md),
-            FutureBuilder<List<SignalPoint>>(
-              future: _points,
+            FutureBuilder<(List<SignalPoint>, List<QualityPoint>)>(
+              future: Future.wait([_points, _quality]).then(
+                (r) => (
+                  r[0] as List<SignalPoint>,
+                  r[1] as List<QualityPoint>,
+                ),
+              ),
               builder: (context, snap) {
                 if (snap.connectionState != ConnectionState.done) {
                   return const Padding(
@@ -93,7 +112,7 @@ class _SignalsCardState extends State<SignalsCard> {
                     'No se pudieron cargar las señales. Revisa tu conexión e inténtalo de nuevo.',
                   );
                 }
-                final points = snap.data!;
+                final (points, quality) = snap.data!;
                 if (points.isEmpty) {
                   return const _Note(
                     'Esta sesión no tiene resumen de señales.',
@@ -111,6 +130,7 @@ class _SignalsCardState extends State<SignalsCard> {
                   Color color,
                   double? Function(SignalPoint) pick, {
                   String? detail,
+                  SignalQualityLevel Function(QualityPoint)? level,
                 }) => _SignalRow(
                   label: label,
                   figure: figure,
@@ -121,6 +141,8 @@ class _SignalsCardState extends State<SignalsCard> {
                   startMs: start,
                   endMs: end,
                   events: events,
+                  quality: level == null ? const [] : quality,
+                  level: level,
                 );
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -130,6 +152,7 @@ class _SignalsCardState extends State<SignalsCard> {
                       _range(st?.heartRate, 0, 'lpm'),
                       KuuColor.statePreCrisis,
                       (p) => p.heartRate,
+                      level: (q) => q.heartRate,
                     ),
                     row(
                       'Sudoración (EDA)',
@@ -139,6 +162,7 @@ class _SignalsCardState extends State<SignalsCard> {
                       detail: st == null
                           ? null
                           : '${st.scrCount} respuestas detectadas',
+                      level: (q) => q.eda,
                     ),
                     row(
                       'Temperatura de la piel',
@@ -153,6 +177,11 @@ class _SignalsCardState extends State<SignalsCard> {
                       (p) => p.motion,
                     ),
                     _TimeAxis(startMs: start, endMs: end),
+                    if (quality.isNotEmpty)
+                      const Padding(
+                        padding: EdgeInsets.only(top: KuuSpacing.sm),
+                        child: _QualityLegend(),
+                      ),
                     if (events.isNotEmpty)
                       Padding(
                         padding: const EdgeInsets.only(top: KuuSpacing.sm),
@@ -180,8 +209,13 @@ class _SignalsCardState extends State<SignalsCard> {
       ? '—'
       : '${_n(r.mean, digits)} $unit prom. · ${_n(r.min, digits)}–${_n(r.max, digits)}';
 
-  static String _quality(SessionStats st) {
-    final parts = ['${_n(st.lossPercent, 1)} % paquetes perdidos'];
+  static String _figures(SessionStats st) {
+    final q = st.quality;
+    final parts = [
+      if (q != null)
+        'utilizable: EDA ${_n(q.edaGoodPercent, 0)} % · pulso ${_n(q.heartRateGoodPercent, 0)} %',
+      '${_n(st.lossPercent, 1)} % paquetes perdidos',
+    ];
     if (st.batteryStart != null && st.batteryEnd != null) {
       parts.add(
         'batería ${_n(st.batteryStart!, 0)} → ${_n(st.batteryEnd!, 0)} %',
@@ -218,6 +252,8 @@ class _SignalRow extends StatelessWidget {
     required this.endMs,
     required this.events,
     this.detail,
+    this.quality = const [],
+    this.level,
   });
 
   final String label, figure;
@@ -227,6 +263,8 @@ class _SignalRow extends StatelessWidget {
   final double? Function(SignalPoint) pick;
   final int startMs, endMs;
   final List<int> events;
+  final List<QualityPoint> quality;
+  final SignalQualityLevel Function(QualityPoint)? level;
 
   @override
   Widget build(BuildContext context) {
@@ -268,6 +306,8 @@ class _SignalRow extends StatelessWidget {
                 startMs: startMs,
                 endMs: endMs,
                 events: events,
+                quality: quality,
+                level: level,
                 color: color,
                 grid: theme.colorScheme.outlineVariant,
                 eventColor: KuuColor.stateAlert,
@@ -294,6 +334,8 @@ class _LinePainter extends CustomPainter {
     required this.grid,
     required this.eventColor,
     required this.labelStyle,
+    this.quality = const [],
+    this.level,
   });
 
   final List<SignalPoint> points;
@@ -302,8 +344,13 @@ class _LinePainter extends CustomPainter {
   final List<int> events;
   final Color color, grid, eventColor;
   final TextStyle labelStyle;
+  final List<QualityPoint> quality;
+  final SignalQualityLevel Function(QualityPoint)? level;
 
   static const _labelWidth = 44.0;
+
+  /// Length of a `quality.csv` window.
+  static const _qualityWindowMs = 10000;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -317,6 +364,24 @@ class _LinePainter extends CustomPainter {
     double x(int ms) => plot.left + (ms - startMs) / span * plot.width;
 
     final values = [for (final p in points) ?pick(p)];
+
+    // Quality shading behind the line.
+    final levelOf = level;
+    if (levelOf != null) {
+      for (final q in quality) {
+        final fill = _qualityColor(levelOf(q));
+        if (fill == null) continue;
+        final left = x(q.startMs).clamp(plot.left, plot.right);
+        final right =
+            x(q.startMs + _qualityWindowMs).clamp(plot.left, plot.right);
+        if (right <= left) continue;
+        canvas.drawRect(
+          Rect.fromLTRB(left, plot.top, right, plot.bottom),
+          Paint()..color = fill,
+        );
+      }
+    }
+
     final gridPaint = Paint()
       ..color = grid
       ..strokeWidth = 1;
@@ -396,6 +461,7 @@ class _LinePainter extends CustomPainter {
   @override
   bool shouldRepaint(_LinePainter old) =>
       old.points != points ||
+      old.quality != quality ||
       old.events != events ||
       old.color != color ||
       old.grid != grid;
@@ -423,6 +489,51 @@ class _TimeAxis extends StatelessWidget {
           Text(formatTime(endMs), style: style),
         ],
       ),
+    );
+  }
+}
+
+/// Background of a chart window by quality; null when good (no shading).
+Color? _qualityColor(SignalQualityLevel level) => switch (level) {
+  SignalQualityLevel.good => null,
+  SignalQualityLevel.doubtful => KuuColor.stateAlert.withValues(alpha: 0.16),
+  SignalQualityLevel.unusable => KuuColor.statePreCrisis.withValues(alpha: 0.14),
+};
+
+class _QualityLegend extends StatelessWidget {
+  const _QualityLegend();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final style = theme.textTheme.bodySmall?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+    );
+    Widget swatch(SignalQualityLevel l, String text) => Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 14,
+          height: 10,
+          decoration: BoxDecoration(
+            color: _qualityColor(l),
+            borderRadius: BorderRadius.circular(KuuRadius.sm),
+          ),
+        ),
+        const SizedBox(width: KuuSpacing.xs),
+        Text(text, style: style),
+      ],
+    );
+    return Wrap(
+      spacing: KuuSpacing.md,
+      runSpacing: KuuSpacing.xs,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Text('Calidad de señal (pulso y EDA):', style: style),
+        swatch(SignalQualityLevel.doubtful, 'dudosa'),
+        swatch(SignalQualityLevel.unusable, 'inservible'),
+        Text('Sin fondo: buena.', style: style),
+      ],
     );
   }
 }

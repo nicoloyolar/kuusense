@@ -1,5 +1,6 @@
 import 'package:cloud_functions/cloud_functions.dart';
 
+import '../bootstrap.dart';
 import 'auth_service.dart';
 
 /// Account emails (welcome, access link, forgot password). They are sent by
@@ -23,7 +24,7 @@ abstract final class AccountEmails {
 
   static Future<void> _call(String name, Map<String, Object?> data) async {
     try {
-      await FirebaseFunctions.instance.httpsCallable(name).call(data);
+      await kuusenseFunctions.httpsCallable(name).call(data);
     } on FirebaseFunctionsException catch (e) {
       throw AuthFailure(_reasonFor(e.code), '${e.code}: ${e.message}');
     }

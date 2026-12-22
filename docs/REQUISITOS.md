@@ -144,6 +144,9 @@ Meta de calidad: al menos 90 % de datos válidos por sesión en la Fase 1 CORFO 
 | 07-12-2026 | Se mantiene la contraseña compartida en kuusense-test mientras dure el periodo de pruebas (por mucho tiempo). Producción será un entorno aparte. |
 | 07-12-2026 | Correos propios de KúuSense desde `no-reply@kuusense.cl`, con diseño de marca: bienvenida, reenvío de acceso y "olvidé mi contraseña". Se envían con Cloud Functions (plan pagado ya activo en kuusense-test), porque Firebase no permite editar sus plantillas. |
 | 07-12-2026 | No se usa el respaldo en la microSD del EmotiBit: recuperar ese archivo exige un paso manual y el sistema debe funcionar solo, operado por personal capacitado. La robustez se logra con la reconexión automática, el registro de cortes y el aviso para volver a la app. |
+| 14-12-2026 | Mientras la Fase 2 espera definiciones, se adelanta la base del modelo de IA (Fase 3a). Todas las sesiones hasta hoy son pruebas de funcionamiento: sus conductas marcadas no son reales. En brazo y muñeca la EDA no se midió; en la yema del dedo sí (llevar a la clienta, que pidió muñeca o pinza). |
+| 14-12-2026 | Calidad de señal cada 10 s en todas las sesiones: el teléfono la calcula al grabar, sube `quality.csv` y guarda el resumen en la sesión. El tutor solo ve avisos simples ("el sensor no toca la piel", "estabilizando"); investigadores y admin ven la franja de calidad en la web y `calidad.csv` en la exportación. El movimiento se informa pero nunca invalida un tramo. |
+| 17-12-2026 | Los datos quedan en Chile, a pedido de la clienta: nuevo proyecto `kuusense-cl` con Firestore, Storage y Cloud Functions en Santiago (`southamerica-west1`). Se migró todo desde `kuusense-test` (EE.UU./Brasil), que queda como respaldo. Las cuentas de usuario (Firebase Auth) son globales: Google no permite ubicarlas en un país. |
 
 ## 7. Preguntas abiertas para la clienta
 

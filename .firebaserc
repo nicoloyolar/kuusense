@@ -1,6 +1,7 @@
 {
   "projects": {
     "default": "demo-kuusense",
-    "test": "kuusense-test"
+    "test": "kuusense-cl",
+    "legacy": "kuusense-test"
   }
 }

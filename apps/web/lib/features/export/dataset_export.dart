@@ -12,6 +12,7 @@ class ExportContent {
     this.signals = true,
     this.originals = true,
     this.summary = true,
+    this.quality = true,
   });
 
   /// `senales/<TAG>.csv`: one file per signal, DataParser layout.
@@ -23,6 +24,10 @@ class ExportContent {
   /// `resumen_por_segundo.csv` (the dashboard's `signals.csv`).
   final bool summary;
 
+  /// `calidad.csv`: signal quality per 10 s window (the session's
+  /// `quality.csv`, or computed here from `raw.csv` for older sessions).
+  final bool quality;
+
   bool get needsRaw => signals || originals;
 
   /// Labels stored in the audit log.
@@ -30,12 +35,17 @@ class ExportContent {
     if (signals) 'señales separadas',
     if (originals) 'originales EmotiBit',
     if (summary) 'resumen por segundo',
+    if (quality) 'calidad de señal',
   ];
 
   /// Approximate ZIP bytes per recorded second, measured on the first real
   /// session (compressed): raw.csv ≈ 1.6 KB/s, split signals ≈ 3.5 KB/s.
   double get bytesPerSecond =>
-      1000 + (originals ? 1600 : 0) + (signals ? 3500 : 0) + (summary ? 50 : 0);
+      1000 +
+      (originals ? 1600 : 0) +
+      (signals ? 3500 : 0) +
+      (summary ? 50 : 0) +
+      (quality ? 20 : 0);
 }
 
 /// Sessions that can be exported: uploaded, with their files in Storage.
@@ -66,9 +76,10 @@ class DatasetExporter {
     final zip = ZipEncoder()..startEncode(out);
     void add(String path, String text) =>
         zip.add(ArchiveFile.bytes('$root/$path', utf8.encode(text)));
+    // Quality computed here, for sessions without a stored summary.
+    final quality = <String, SessionQuality>{};
 
     add('LEEME.txt', readme(content, generatedAt: _clock()));
-    add('sesiones.csv', sessionsCsv(sessions, children));
     add('conductas.csv', eventsCsv(sessions, children));
     add('cortes.csv', gapsCsv(sessions, children));
 
@@ -80,9 +91,10 @@ class DatasetExporter {
       final dir = sessionFolder(s, children[s.childId]);
       add('$dir/eventos.csv', eventsCsv([s], children));
 
+      String? raw, sync;
       if (content.needsRaw) {
-        final raw = await _text(s, 'raw.csv');
-        final sync = await _text(s, 'sync.csv');
+        raw = await _text(s, 'raw.csv');
+        sync = await _text(s, 'sync.csv');
         if (raw != null) {
           if (content.originals) {
             add('$dir/raw.csv', raw);
@@ -100,7 +112,23 @@ class DatasetExporter {
         final summary = await _text(s, StoragePaths.signalsFile);
         if (summary != null) add('$dir/resumen_por_segundo.csv', summary);
       }
+      if (content.quality) {
+        final stored = await _text(s, StoragePaths.qualityFile);
+        if (stored != null) {
+          add('$dir/calidad.csv', stored);
+        } else {
+          // Sessions recorded before the phone wrote quality.csv.
+          raw ??= await _text(s, 'raw.csv');
+          sync ??= await _text(s, 'sync.csv');
+          if (raw != null) {
+            final m = SignalQualityMonitor.fromRecording(raw, sync ?? '');
+            add('$dir/calidad.csv', m.toCsv());
+            quality[s.id] = SessionQuality.fromMap(m.summary().toJson())!;
+          }
+        }
+      }
     }
+    add('sesiones.csv', sessionsCsv(sessions, children, quality: quality));
     onProgress?.call(sessions.length, sessions.length);
     zip.endEncode();
     return out.getBytes();
@@ -124,10 +152,12 @@ String sessionFolder(RecordingSession s, Child? child) {
       '${_stamp(DateTime.fromMillisecondsSinceEpoch(s.startedAtMs))}_$id';
 }
 
+/// [quality] overrides the stored summary (computed during the export).
 String sessionsCsv(
   List<RecordingSession> sessions,
-  Map<String, Child> children,
-) {
+  Map<String, Child> children, {
+  Map<String, SessionQuality> quality = const {},
+}) {
   final b = StringBuffer()
     ..writeln(
       [
@@ -153,6 +183,12 @@ String sessionsCsv(
         'temperatura_media_c',
         'bateria_inicio_pct',
         'bateria_fin_pct',
+        'eda_buena_pct',
+        'eda_dudosa_pct',
+        'pulso_bueno_pct',
+        'pulso_dudoso_pct',
+        'sin_datos_pct',
+        'movimiento_fuerte_pct',
         'senales',
         'dispositivo',
         'version_app',
@@ -162,6 +198,7 @@ String sessionsCsv(
     final c = children[s.childId];
     final st = s.stats;
     final gapMs = s.gaps.fold<int>(0, (a, g) => a + (g.toMs - g.fromMs));
+    final q = quality[s.id] ?? st?.quality;
     b.writeln(
       [
         c?.code ?? s.childId,
@@ -188,6 +225,12 @@ String sessionsCsv(
         _num(st?.temperature?.mean),
         _num(st?.batteryStart),
         _num(st?.batteryEnd),
+        _num(q?.edaGoodPercent),
+        _num(q?.edaDoubtfulPercent),
+        _num(q?.heartRateGoodPercent),
+        _num(q?.heartRateDoubtfulPercent),
+        _num(q?.noDataPercent),
+        _num(q?.strongMotionPercent),
         s.streams.join(';'),
         _csv(s.deviceId),
         _csv(s.appVersion),
@@ -274,7 +317,7 @@ conductas.csv    Todas las conductas y notas marcadas por los tutores.
 cortes.csv       Tramos sin datos del EmotiBit (conexión perdida y recuperada).
 <NNA>/<fecha_hora>_<id>/      Una carpeta por sesión (hora local de Chile):
   eventos.csv                 Conductas de esta sesión.
-${content.signals ? '  senales/<TAG>.csv           Una señal por archivo (ver SEÑALES).\n' : ''}${content.originals ? '  raw.csv                     Archivo original del EmotiBit, mismo formato que su\n                              tarjeta SD. Se abre con el DataParser oficial.\n  sync.csv                    Pares hora del teléfono / reloj del EmotiBit.\n' : ''}${content.summary ? '  resumen_por_segundo.csv     Resumen por segundo: frecuencia cardíaca, EDA,\n                              temperatura, movimiento y batería.\n' : ''}
+${content.signals ? '  senales/<TAG>.csv           Una señal por archivo (ver SEÑALES).\n' : ''}${content.originals ? '  raw.csv                     Archivo original del EmotiBit, mismo formato que su\n                              tarjeta SD. Se abre con el DataParser oficial.\n  sync.csv                    Pares hora del teléfono / reloj del EmotiBit.\n' : ''}${content.summary ? '  resumen_por_segundo.csv     Resumen por segundo: frecuencia cardíaca, EDA,\n                              temperatura, movimiento y batería.\n' : ''}${content.quality ? '  calidad.csv                 Calidad de señal cada 10 s (ver CALIDAD DE SEÑAL).\n' : ''}
 ------------------------------------------------------------------------------
 TIEMPOS
 ------------------------------------------------------------------------------
@@ -318,6 +361,38 @@ Notas de calidad:
 - EDA constante cerca de 0,03 µS indica que los electrodos no tocan la piel.
 - Los paquetes perdidos se reportan en sesiones.csv (perdida_paquetes_pct).
 - Durante los tramos de cortes.csv no hay datos.
+- El detalle por tramo está en calidad.csv (ver CALIDAD DE SEÑAL).
+
+------------------------------------------------------------------------------
+CALIDAD DE SEÑAL (calidad.csv)
+------------------------------------------------------------------------------
+Una fila por tramo de 10 s, desde el primer dato de la sesión. Para EDA (eda_*)
+y pulso (hr_*) dice si el tramo es good (bueno), doubtful (dudoso) o unusable
+(inservible), y las razones separadas por |. Reglas provisorias, a calibrar
+con más sesiones (código: packages/emotibit/lib/src/quality.dart).
+
+Razones:
+  noData      Sin datos en el tramo.
+  noContact   EDA bajo 0,05 µS: los electrodos no tocan la piel.
+  saturated   EDA saturada (EL muy alto).
+  outOfRange  Valor imposible: EDA sobre 60 µS, pulso bajo 40 o sobre 180 lpm.
+  notWorn     Temperatura de la piel bajo 30 °C: sensor suelto o no puesto.
+  lowSignal   EDA promedio bajo 0,2 µS: contacto débil o lugar poco adecuado.
+  settling    Primer minuto de la sesión: el sensor se está estabilizando.
+  drift       La EDA cambia más de 5 µS/min entre tramos (electrodo moviéndose).
+  motion      Movimiento fuerte: los valores pueden ser artefactos.
+  jump        El pulso salta más de 25 lpm entre lecturas seguidas.
+  unstable    El pulso varía más de 40 lpm dentro del tramo.
+  packetLoss  Más de 5 % de paquetes perdidos (columna data_*).
+"Inservible" corresponde a noData, noContact, saturated, outOfRange y notWorn;
+las demás razones dejan el tramo como dudoso.
+
+Otras columnas: worn (1 = sensor puesto, 0 = no), motion (still = quieto,
+moderate = moderado, strong = fuerte; el movimiento no invalida el tramo: en
+TEA puede ser parte de la desregulación), y los valores que llevaron a la
+decisión (eda_mean, eda_min, eda_drift_per_min en µS/min, accel_sd en g,
+gyro_p95 en °/s, hr_min, hr_max, hr_jumps, skin_temp en °C, loss_percent).
+window_start_ms está en milisegundos Unix (UTC).
 
 ------------------------------------------------------------------------------
 COLUMNAS DE sesiones.csv
@@ -332,6 +407,9 @@ actividad: $activities
 presentes (tutores presentes, separados por ;): $present
 fc_media_bpm, eda_media_us, temperatura_media_c, bateria_*: resumen de la
   sesión calculado en el teléfono.
+eda_buena_pct, eda_dudosa_pct, pulso_bueno_pct, pulso_dudoso_pct,
+  sin_datos_pct, movimiento_fuerte_pct: porcentaje de tramos de 10 s en cada
+  estado (detalle en calidad.csv de cada sesión).
 senales: tipos de señal recibidos (separados por ;).
 
 ------------------------------------------------------------------------------

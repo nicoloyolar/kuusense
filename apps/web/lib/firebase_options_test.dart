@@ -53,11 +53,11 @@ class DefaultFirebaseOptions {
   }
 
   static const FirebaseOptions web = FirebaseOptions(
-    apiKey: 'AIzaSyDE_tOFzwDaqIcn-p-7qcdvsznRAycAK7Q',
-    appId: '1:454795068134:web:76d53cf8baa7f0b7f1b127',
-    messagingSenderId: '454795068134',
-    projectId: 'kuusense-test',
-    authDomain: 'kuusense-test.firebaseapp.com',
-    storageBucket: 'kuusense-test.firebasestorage.app',
+    apiKey: 'AIzaSyCTnTaERSCNv0csPknMXwz--E_Ge6spzYM',
+    appId: '1:1027921222738:web:7df15553a7991ef3d2d38b',
+    messagingSenderId: '1027921222738',
+    projectId: 'kuusense-cl',
+    authDomain: 'kuusense-cl.firebaseapp.com',
+    storageBucket: 'kuusense-cl.firebasestorage.app',
   );
 }

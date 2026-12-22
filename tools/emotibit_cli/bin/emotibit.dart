@@ -16,6 +16,7 @@ Future<void> main(List<String> args) async {
     ..addCommand(RecordCommand())
     ..addCommand(AnalyzeCommand())
     ..addCommand(PreviewCommand())
+    ..addCommand(QualityCommand())
     ..addCommand(SimulateCommand());
   try {
     await runner.run(args);
@@ -167,7 +168,7 @@ class MonitorCommand extends Command<void> {
       ..writeln(stats.toTable());
     if (recorder != null) {
       await recorder.stop();
-      await _writeStatsJson(recorder.directory.path, recorder.preview);
+      await _writeStatsJson(recorder.directory.path, recorder.statsJson());
       final summary = File('${recorder.directory.path}/resumen.txt');
       await summary.writeAsString('EmotiBit ${device.deviceId} (${device.address.address})\n'
           'Inicio: ${recorder.startedAt}\nFin: ${recorder.endedAt}\n\n${stats.toTable()}\n');
@@ -226,15 +227,16 @@ class AnalyzeCommand extends Command<void> {
 // ---------------------------------------------------------------- preview
 
 /// Session figures for `make import-session` (keys match `SessionStats`).
-Future<void> _writeStatsJson(String dir, SignalPreviewBuilder preview) =>
-    File('$dir/stats.json').writeAsString(const JsonEncoder.withIndent('  ').convert(preview.statsJson()));
+Future<void> _writeStatsJson(String dir, Map<String, Object?> stats) =>
+    File('$dir/stats.json').writeAsString(const JsonEncoder.withIndent('  ').convert(stats));
 
 class PreviewCommand extends Command<void> {
   @override
   String get name => 'preview';
   @override
   String get description =>
-      'Genera signals.csv (resumen por segundo) y stats.json de una grabación ya hecha.';
+      'Genera signals.csv (resumen por segundo), quality.csv (calidad cada 10 s) '
+      'y stats.json de una grabación ya hecha.';
   @override
   String get invocation => 'emotibit preview <carpeta de la grabación>';
 
@@ -248,12 +250,94 @@ class PreviewCommand extends Command<void> {
     if (!raw.existsSync() || !sync.existsSync()) {
       throw EmotiBitException('La carpeta debe tener raw.csv y sync.csv: $dir');
     }
-    final preview = SignalPreviewBuilder.fromRecording(await raw.readAsString(), await sync.readAsString());
+    final rawText = await raw.readAsString();
+    final syncText = await sync.readAsString();
+    final preview = SignalPreviewBuilder.fromRecording(rawText, syncText);
+    final quality = SignalQualityMonitor.fromRecording(rawText, syncText);
+    final stats = sessionStatsJson(preview, quality);
     await File('$dir/signals.csv').writeAsString(preview.toCsv());
-    await _writeStatsJson(dir, preview);
+    await File('$dir/${SignalQualityMonitor.fileName}').writeAsString(quality.toCsv());
+    await _writeStatsJson(dir, stats);
     stdout
-      ..writeln('Escrito $dir/signals.csv y $dir/stats.json')
-      ..writeln(const JsonEncoder.withIndent('  ').convert(preview.statsJson()));
+      ..writeln('Escrito $dir/signals.csv, $dir/${SignalQualityMonitor.fileName} y $dir/stats.json')
+      ..writeln(const JsonEncoder.withIndent('  ').convert(stats));
+  }
+}
+
+// ---------------------------------------------------------------- quality
+
+class QualityCommand extends Command<void> {
+  @override
+  String get name => 'quality';
+  @override
+  String get description =>
+      'Evalúa la calidad de señal cada 10 s y escribe quality.csv y quality.json '
+      'en cada grabación (busca raw.csv dentro de la carpeta, también en subcarpetas).';
+  @override
+  String get invocation => 'emotibit quality <carpeta>';
+
+  @override
+  Future<void> run() async {
+    final rest = argResults!.rest;
+    if (rest.isEmpty) usageException('Falta la carpeta.');
+    final root = Directory(rest.first);
+    if (!root.existsSync()) throw EmotiBitException('No existe la carpeta: ${root.path}');
+    final dirs = [
+      if (File('${root.path}/raw.csv').existsSync()) root,
+      ...root
+          .listSync(recursive: true)
+          .whereType<File>()
+          .where((f) => f.uri.pathSegments.last == 'raw.csv' && f.parent.path != root.path)
+          .map((f) => f.parent),
+    ]..sort((a, b) => a.path.compareTo(b.path));
+    if (dirs.isEmpty) throw EmotiBitException('No hay grabaciones (raw.csv) en ${root.path}');
+
+    String pct(int n, int of) => of == 0 ? '—' : '${(100 * n / of).round()} %';
+    stdout.writeln('${'Grabación'.padRight(44)} ${'Min'.padLeft(5)} ${'EDA ok'.padLeft(7)} '
+        '${'dudosa'.padLeft(7)} ${'Pulso ok'.padLeft(8)} ${'Sin datos'.padLeft(9)} ${'Mov. fuerte'.padLeft(11)}  Razones EDA');
+    var total = 0, edaGood = 0, edaDoubt = 0, hrGood = 0, noData = 0, motion = 0;
+    for (final dir in dirs) {
+      final sync = File('${dir.path}/sync.csv');
+      if (!sync.existsSync()) {
+        stderr.writeln('Sin sync.csv, se omite: ${dir.path}');
+        continue;
+      }
+      final m = SignalQualityMonitor.fromRecording(
+          await File('${dir.path}/raw.csv').readAsString(), await sync.readAsString());
+      await File('${dir.path}/quality.csv').writeAsString(m.toCsv());
+      final s = m.summary();
+      await File('${dir.path}/quality.json')
+          .writeAsString(const JsonEncoder.withIndent('  ').convert(s.toJson()));
+      final reasons = <String, int>{};
+      for (final w in m.windows) {
+        for (final r in w.eda.reasons) {
+          reasons[r.name] = (reasons[r.name] ?? 0) + 1;
+        }
+      }
+      final top = (reasons.entries.toList()..sort((a, b) => b.value.compareTo(a.value)))
+          .take(3)
+          .map((e) => '${e.key} ${e.value}')
+          .join(', ');
+      final label = dir.path.substring(root.path.length).replaceFirst(RegExp(r'^/'), '');
+      final shown = label.isEmpty ? dir.uri.pathSegments.where((p) => p.isNotEmpty).last : label;
+      stdout.writeln('${(shown.length > 44 ? '…${shown.substring(shown.length - 43)}' : shown).padRight(44)} '
+          '${(s.windows / 6).toStringAsFixed(1).padLeft(5)} '
+          '${pct(s.edaGood, s.windows).padLeft(7)} ${pct(s.edaDoubtful, s.windows).padLeft(7)} '
+          '${pct(s.heartRateGood, s.windows).padLeft(8)} ${pct(s.noData, s.windows).padLeft(9)} '
+          '${pct(s.strongMotion, s.windows).padLeft(11)}  $top');
+      total += s.windows;
+      edaGood += s.edaGood;
+      edaDoubt += s.edaDoubtful;
+      hrGood += s.heartRateGood;
+      noData += s.noData;
+      motion += s.strongMotion;
+    }
+    if (dirs.length > 1) {
+      stdout.writeln('${'TOTAL'.padRight(44)} ${(total / 6).toStringAsFixed(1).padLeft(5)} '
+          '${pct(edaGood, total).padLeft(7)} ${pct(edaDoubt, total).padLeft(7)} '
+          '${pct(hrGood, total).padLeft(8)} ${pct(noData, total).padLeft(9)} ${pct(motion, total).padLeft(11)}');
+    }
+    stdout.writeln('\nEscrito quality.csv y quality.json en cada grabación (tramos de 10 s).');
   }
 }
 

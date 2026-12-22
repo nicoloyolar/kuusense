@@ -49,7 +49,7 @@ service firebase.storage {
         && session().createdByUid == request.auth.uid
         && session().status == 'uploading'
         && isLinkedTutor()
-        && file.matches('(raw|sync|events|signals)\\.csv')
+        && file.matches('(raw|sync|events|signals|quality)\\.csv')
         && request.resource.size < 500 * 1024 * 1024;
 
       // Raw physiological data is for the research team only.

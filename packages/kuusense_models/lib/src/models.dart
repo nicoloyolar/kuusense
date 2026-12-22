@@ -47,6 +47,9 @@ abstract final class StoragePaths {
 
   /// Per-second summary uploaded with each session (see [parseSignalsCsv]).
   static const signalsFile = 'signals.csv';
+
+  /// Signal quality per 10 s window (see [parseQualityCsv]).
+  static const qualityFile = 'quality.csv';
 }
 
 int _ms(Object? v) => (v as num?)?.toInt() ?? 0;

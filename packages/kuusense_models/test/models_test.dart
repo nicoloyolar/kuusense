@@ -95,6 +95,39 @@ void main() {
     expect(points.last.eda, 6.0);
   });
 
+  test('quality summary round-trips; old sessions have none', () {
+    const stats = SessionStats(
+      quality: SessionQuality(
+          windows: 30, edaGoodPercent: 63.3, heartRateGoodPercent: 80),
+    );
+    final back = SessionStats.fromMap(stats.toMap());
+    expect(back.quality!.windows, 30);
+    expect(back.quality!.edaGoodPercent, 63.3);
+    expect(back.quality!.noDataPercent, 0);
+    expect(stats.toMap()['quality'], isA<Map>());
+    expect((stats.toMap()['quality'] as Map).keys, SessionQuality.keys);
+    expect(SessionStats.fromMap({'lossPercent': 1}).quality, isNull);
+    expect(const SessionStats().toMap().containsKey('quality'), isFalse);
+  });
+
+  test('quality.csv parses the dashboard columns', () {
+    final q = parseQualityCsv(
+      'window_start_ms,eda_level,eda_reasons,hr_level,hr_reasons,data_level,'
+      'data_reasons,worn,motion,eda_mean\n'
+      '1000,unusable,noContact|settling,good,,good,,1,still,0.03\n'
+      '11000,unusable,noData,unusable,noData,unusable,noData,,,\n'
+      '21000,doubtful,motion,doubtful,motion,good,,1,strong,3.1\n'
+      'bad,row\n',
+    );
+    expect(q, hasLength(3));
+    expect(q[0].eda, SignalQualityLevel.unusable);
+    expect(q[0].edaReasons, ['noContact', 'settling']);
+    expect(q[0].heartRate, SignalQualityLevel.good);
+    expect(q[0].heartRateReasons, isEmpty);
+    expect(q[1].noData, isTrue);
+    expect(q[2].strongMotion, isTrue);
+  });
+
   test('session end reason and gaps round-trip; old sessions stay complete',
       () {
     final s = RecordingSession.fromMap('s', {

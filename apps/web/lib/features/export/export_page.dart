@@ -47,12 +47,14 @@ class _ExportPageState extends State<ExportPage> {
   bool _signals = true;
   bool _originals = true;
   bool _summary = true;
+  bool _quality = true;
 
   KuusenseRepository get repo => widget.repo;
   ExportContent get _content => ExportContent(
     signals: _signals,
     originals: _originals,
     summary: _summary,
+    quality: _quality,
   );
 
   List<RecordingSession> _select(List<RecordingSession> all) {
@@ -170,7 +172,7 @@ class _ExportPageState extends State<ExportPage> {
         final events = rows.fold(0, (n, s) => n + s.events.length);
         final bytes = total.inSeconds * _content.bytesPerSecond;
         final canExport =
-            rows.isNotEmpty && (_signals || _originals || _summary);
+            rows.isNotEmpty && (_signals || _originals || _summary || _quality);
 
         return KuuPageBody(
           children: [
@@ -369,6 +371,13 @@ class _ExportPageState extends State<ExportPage> {
           'Frecuencia cardíaca, EDA, temperatura, movimiento y batería.',
           _summary,
           (v) => setState(() => _summary = v),
+        ),
+        _check(
+          'Calidad de señal',
+          'Cada 10 s, si la EDA y el pulso sirven y por qué (sin contacto, '
+              'movimiento…). Permite entrenar solo con tramos buenos.',
+          _quality,
+          (v) => setState(() => _quality = v),
         ),
         const SizedBox(height: KuuSpacing.sm),
         const MutedText(

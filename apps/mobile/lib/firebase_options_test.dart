@@ -50,19 +50,19 @@ class DefaultFirebaseOptions {
   }
 
   static const FirebaseOptions android = FirebaseOptions(
-    apiKey: 'AIzaSyDZ8zTvrNjNA3JIm5ErH7fLn6gjGFvNKOg',
-    appId: '1:454795068134:android:157e5695a6ca7919f1b127',
-    messagingSenderId: '454795068134',
-    projectId: 'kuusense-test',
-    storageBucket: 'kuusense-test.firebasestorage.app',
+    apiKey: 'AIzaSyCP3bBViKC8PI_goA6ZQFQoPnqz9lH7Oxg',
+    appId: '1:1027921222738:android:2cdef35569f81f2fd2d38b',
+    messagingSenderId: '1027921222738',
+    projectId: 'kuusense-cl',
+    storageBucket: 'kuusense-cl.firebasestorage.app',
   );
 
   static const FirebaseOptions ios = FirebaseOptions(
-    apiKey: 'AIzaSyAoQJ9iHPo_masL2cNkCzf11oOkSlhp3SI',
-    appId: '1:454795068134:ios:2f123e9fd47a6ec8f1b127',
-    messagingSenderId: '454795068134',
-    projectId: 'kuusense-test',
-    storageBucket: 'kuusense-test.firebasestorage.app',
+    apiKey: 'AIzaSyDCNqm06RfKEYxvhfgCv9zPDNI-UbL62IM',
+    appId: '1:1027921222738:ios:c42c9ff834453a3fd2d38b',
+    messagingSenderId: '1027921222738',
+    projectId: 'kuusense-cl',
+    storageBucket: 'kuusense-cl.firebasestorage.app',
     iosBundleId: 'com.kuusense.kuusenseMobile',
   );
 }

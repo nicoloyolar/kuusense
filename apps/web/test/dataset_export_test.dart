@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
+import 'package:emotibit/format.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kuusense_firebase/kuusense_firebase.dart';
 import 'package:kuusense_web/features/export/dataset_export.dart';
@@ -127,11 +128,62 @@ void main() {
       await DatasetExporter(fetch: fetch).build(
         sessions: [session()],
         children: {'c1': child},
-        content: const ExportContent(signals: false, originals: false),
+        content: const ExportContent(
+          signals: false,
+          originals: false,
+          quality: false,
+        ),
       ),
     );
     expect(fetched, ['p/signals.csv']);
     expect(zip.keys.where((k) => k.endsWith('raw.csv')), isEmpty);
+  });
+
+  test('quality: stored file when there is one, else computed from raw', () async {
+    final computed = unzip(
+      await DatasetExporter(fetch: fetch, clock: () => DateTime(2026, 12, 1))
+          .build(
+            sessions: [session()],
+            children: {'c1': child},
+            content: const ExportContent(signals: false, originals: false),
+          ),
+    );
+    const root = 'kuusense_dataset_2026-12-01_00-00';
+    const dir = '$root/N-WFAM/2026-11-26_15-30_abcdef';
+    final rows = computed['$dir/calidad.csv']!.trim().split('\n');
+    expect(rows.first, SignalQualityMonitor.csvHeader);
+    // EDA 0.5–0.6 µS in the first window: settling (and low signal is not
+    // flagged: mean above 0.2 µS).
+    expect(rows[1], contains(',doubtful,settling,'));
+    final index = computed['$root/sesiones.csv']!.trim().split('\n');
+    final header = index.first.split(',');
+    final values = index[1].split(',');
+    expect(values[header.indexOf('eda_dudosa_pct')], '100.0');
+    expect(values[header.indexOf('pulso_bueno_pct')], '100.0');
+    expect(computed['$root/LEEME.txt'], contains('CALIDAD DE SEÑAL'));
+
+    files['p/quality.csv'] = 'stored';
+    final s = RecordingSession.fromMap('stored1', {
+      ...session().toMap(),
+      'files': {...session().files, 'quality.csv': 'p/quality.csv'},
+      'stats': {
+        'lossPercent': 0.5,
+        'quality': {'windows': 6, 'edaGoodPercent': 50.0},
+      },
+    });
+    fetched.clear();
+    final stored = unzip(
+      await DatasetExporter(fetch: fetch).build(
+        sessions: [s],
+        children: {'c1': child},
+        content: const ExportContent(signals: false, originals: false),
+      ),
+    );
+    expect(fetched, isNot(contains('p/raw.csv')));
+    expect(stored.entries.where((e) => e.key.endsWith('calidad.csv')).single.value, 'stored');
+    final idx = stored.entries.firstWhere((e) => e.key.endsWith('sesiones.csv')).value.trim().split('\n');
+    expect(idx[1].split(',')[idx.first.split(',').indexOf('eda_buena_pct')], '50.0');
+    files.remove('p/quality.csv');
   });
 
   test('never writes tutor or child names', () async {

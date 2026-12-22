@@ -5,8 +5,8 @@
 // Uses Application Default Credentials (`gcloud auth application-default login`).
 //
 // Usage (from firebase/):
-//   node admin/set-staff.mjs --project kuusense-test --email a@b.cl --role admin [--name 'Nombre'] [--password X]
-//   node admin/set-staff.mjs --project kuusense-test --email a@b.cl --remove
+//   node admin/set-staff.mjs --project kuusense-cl --email a@b.cl --role admin [--name 'Nombre'] [--password X]
+//   node admin/set-staff.mjs --project kuusense-cl --email a@b.cl --remove
 import { initializeApp, applicationDefault } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';

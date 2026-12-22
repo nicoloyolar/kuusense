@@ -1,9 +1,9 @@
 // Imports a session recorded with the terminal tool (`make record`) into
-// kuusense-test, as if the mobile app had recorded and uploaded it: uploads
+// kuusense-cl, as if the mobile app had recorded and uploaded it: uploads
 // raw.csv, sync.csv, events.csv and signals.csv to Storage and writes the
 // session document with the same fields the app writes (stats from stats.json).
 // `make import-session` first runs `emotibit preview` to (re)build
-// signals.csv and stats.json.
+// signals.csv, quality.csv and stats.json.
 //
 // The session id comes from the folder name, so importing the same folder
 // twice updates the same session instead of duplicating it.
@@ -12,7 +12,7 @@
 // apps, by a tutor.
 //
 // Usage (from firebase/), with Application Default Credentials:
-//   node admin/import-session.mjs --project kuusense-test --dir <recording folder> --child <childId>
+//   node admin/import-session.mjs --project kuusense-cl --dir <recording folder> --child <childId>
 // Optional: --place home|school|therapy|other  --activity <SessionActivity name>
 import { readFileSync, existsSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
@@ -20,9 +20,9 @@ import { initializeApp, applicationDefault } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 import { getStorage } from 'firebase-admin/storage';
 
-const ALLOWED_PROJECTS = { 'kuusense-test': 'kuusense-test.firebasestorage.app' };
+const ALLOWED_PROJECTS = { 'kuusense-cl': 'kuusense-cl.firebasestorage.app' };
 const FILES = ['raw.csv', 'sync.csv', 'events.csv'];
-const OPTIONAL_FILES = ['signals.csv'];
+const OPTIONAL_FILES = ['signals.csv', 'quality.csv'];
 // Same filter as TypeTag.sensorStreams + TypeTag.derived in packages/emotibit.
 const STREAM_TAGS = new Set([
   'EA', 'EL', 'ER', 'PI', 'PR', 'PG', 'O2', 'T0', 'T1', 'TH', 'H0',
@@ -48,7 +48,7 @@ function fail(msg) {
   process.exit(1);
 }
 if (!project || !dir || !child) {
-  fail('Uso: node admin/import-session.mjs --project kuusense-test --dir <carpeta> --child <id>');
+  fail('Uso: node admin/import-session.mjs --project kuusense-cl --dir <carpeta> --child <id>');
 }
 if (!ALLOWED_PROJECTS[project]) fail(`Proyecto no permitido: ${project}`);
 const folder = resolve(dir);

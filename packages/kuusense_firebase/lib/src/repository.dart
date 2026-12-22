@@ -482,6 +482,15 @@ class KuusenseRepository {
     return bytes == null ? const [] : parseSignalsCsv(utf8.decode(bytes));
   }
 
+  /// Signal quality per 10 s window (staff only, like every session file).
+  /// Empty when the session has no `quality.csv` (recorded before it existed).
+  Future<List<QualityPoint>> loadQuality(RecordingSession session) async {
+    final path = session.files[StoragePaths.qualityFile];
+    if (path == null) return const [];
+    final bytes = await storage.ref(path).getData(20 * 1024 * 1024);
+    return bytes == null ? const [] : parseQualityCsv(utf8.decode(bytes));
+  }
+
   // ------------------------------------------------------------ sessions
 
   Stream<List<RecordingSession>> watchSessions(

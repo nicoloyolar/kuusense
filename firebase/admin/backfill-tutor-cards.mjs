@@ -5,7 +5,7 @@
 // Uses Application Default Credentials (`gcloud auth application-default login`).
 //
 // Usage (from firebase/):
-//   node admin/backfill-tutor-cards.mjs --project kuusense-test
+//   node admin/backfill-tutor-cards.mjs --project kuusense-cl
 import { initializeApp, applicationDefault } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 

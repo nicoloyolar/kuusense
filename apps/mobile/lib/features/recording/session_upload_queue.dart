@@ -197,7 +197,7 @@ class SessionUploadQueue extends ChangeNotifier {
       ..endReason = SessionEndReason.appClosed
       ..packetCount = r?.packetCount ?? 0
       ..streams = streams
-      ..stats = r?.preview.statsJson();
+      ..stats = r?.statsJson();
     // A gap still open when the app died is not saved: the session simply
     // ends with the last data written (endedAtMs).
     await meta.write(dir);

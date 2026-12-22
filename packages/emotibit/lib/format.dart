@@ -5,6 +5,7 @@ library;
 
 export 'src/packet.dart';
 export 'src/preview.dart';
+export 'src/quality.dart';
 export 'src/split.dart';
 export 'src/stats.dart';
 export 'src/type_tags.dart';

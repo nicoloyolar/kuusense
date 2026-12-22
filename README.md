@@ -46,7 +46,7 @@ make simulator   # EmotiBit simulado (ver la nota de arriba)
 make web         # plataforma web
 make mobile      # app móvil
 ```
-Para trabajar contra el proyecto de pruebas `kuusense-test` hay comandos aparte (`make web-test`, `make mobile-test`, etc.); ver `make help`.
+Para trabajar contra el proyecto de pruebas `kuusense-cl` hay comandos aparte (`make web-test`, `make mobile-test`, etc.); ver `make help`.
 
 ## Tests
 ```bash

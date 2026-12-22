@@ -427,6 +427,16 @@ describe('sessions', () => {
     await assertFails(updateDoc(sessionRef(alice()), { stats: { ...stats, childName: 'Ana' } }));
     await assertFails(updateDoc(sessionRef(carol()), { stats }));
   });
+  test('session figures carry a signal-quality summary with known keys only', async () => {
+    const quality = {
+      windows: 30, edaGoodPercent: 63.3, edaDoubtfulPercent: 36.7, heartRateGoodPercent: 80,
+      heartRateDoubtfulPercent: 20, noDataPercent: 0, strongMotionPercent: 13.3,
+    };
+    const stats = { lossPercent: 0.8, quality };
+    await assertSucceeds(updateDoc(sessionRef(alice()), { stats }));
+    await assertFails(updateDoc(sessionRef(alice()), { stats: { ...stats, quality: 'good' } }));
+    await assertFails(updateDoc(sessionRef(alice()), { stats: { ...stats, quality: { ...quality, childName: 'Ana' } } }));
+  });
   test('events must be a bounded list; only the recording phone writes them', async () => {
     await assertFails(updateDoc(sessionRef(alice()), { events: 'crisis' }));
     const tooMany = Array.from({ length: 1001 }, (_, i) => ({ atMs: i, kind: 'restless' }));
@@ -521,6 +531,10 @@ describe('storage', () => {
   });
   test('the recording tutor uploads the per-second summary', async () => {
     await assertSucceeds(uploadString(ref(alice().storage(), `${path}/signals.csv`), 'host_epoch_ms,heart_rate\n'));
+  });
+  test('the recording tutor uploads the signal-quality file', async () => {
+    await assertSucceeds(uploadString(ref(alice().storage(), `${path}/quality.csv`), 'window_start_ms,eda_level\n'));
+    await assertFails(uploadString(ref(carol().storage(), `${path}/quality.csv`), 'x'));
   });
   test('other tutors and other file names are rejected', async () => {
     await assertFails(uploadString(ref(carol().storage(), `${path}/raw.csv`), 'x'));

@@ -241,6 +241,7 @@ class SessionStats {
     this.lossPercent = 0,
     this.batteryStart,
     this.batteryEnd,
+    this.quality,
   });
 
   final SignalRange? heartRate;
@@ -255,6 +256,9 @@ class SessionStats {
   final double? batteryStart;
   final double? batteryEnd;
 
+  /// Signal-quality summary; null in sessions recorded before it existed.
+  final SessionQuality? quality;
+
   factory SessionStats.fromMap(Map<String, dynamic> m) => SessionStats(
         heartRate: SignalRange.fromMap(m['heartRate']),
         eda: SignalRange.fromMap(m['eda']),
@@ -263,6 +267,7 @@ class SessionStats {
         lossPercent: (m['lossPercent'] as num?)?.toDouble() ?? 0,
         batteryStart: (m['batteryStart'] as num?)?.toDouble(),
         batteryEnd: (m['batteryEnd'] as num?)?.toDouble(),
+        quality: SessionQuality.fromMap(m['quality']),
       );
 
   Map<String, dynamic> toMap() => {
@@ -273,5 +278,60 @@ class SessionStats {
         'lossPercent': lossPercent,
         'batteryStart': batteryStart,
         'batteryEnd': batteryEnd,
+        if (quality != null) 'quality': quality!.toMap(),
+      };
+}
+
+/// Share of the session's 10 s windows by signal quality, in percent
+/// (packages/emotibit `QualitySummary.toJson`, same keys). "Good" windows
+/// are the usable ones; the detail per window is in `quality.csv`.
+class SessionQuality {
+  const SessionQuality({
+    this.windows = 0,
+    this.edaGoodPercent = 0,
+    this.edaDoubtfulPercent = 0,
+    this.heartRateGoodPercent = 0,
+    this.heartRateDoubtfulPercent = 0,
+    this.noDataPercent = 0,
+    this.strongMotionPercent = 0,
+  });
+
+  final int windows;
+  final double edaGoodPercent, edaDoubtfulPercent;
+  final double heartRateGoodPercent, heartRateDoubtfulPercent;
+  final double noDataPercent, strongMotionPercent;
+
+  static const keys = [
+    'windows',
+    'edaGoodPercent',
+    'edaDoubtfulPercent',
+    'heartRateGoodPercent',
+    'heartRateDoubtfulPercent',
+    'noDataPercent',
+    'strongMotionPercent',
+  ];
+
+  static SessionQuality? fromMap(Object? m) {
+    if (m is! Map) return null;
+    double v(String k) => (m[k] as num?)?.toDouble() ?? 0;
+    return SessionQuality(
+      windows: (m['windows'] as num?)?.toInt() ?? 0,
+      edaGoodPercent: v('edaGoodPercent'),
+      edaDoubtfulPercent: v('edaDoubtfulPercent'),
+      heartRateGoodPercent: v('heartRateGoodPercent'),
+      heartRateDoubtfulPercent: v('heartRateDoubtfulPercent'),
+      noDataPercent: v('noDataPercent'),
+      strongMotionPercent: v('strongMotionPercent'),
+    );
+  }
+
+  Map<String, num> toMap() => {
+        'windows': windows,
+        'edaGoodPercent': edaGoodPercent,
+        'edaDoubtfulPercent': edaDoubtfulPercent,
+        'heartRateGoodPercent': heartRateGoodPercent,
+        'heartRateDoubtfulPercent': heartRateDoubtfulPercent,
+        'noDataPercent': noDataPercent,
+        'strongMotionPercent': strongMotionPercent,
       };
 }

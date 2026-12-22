@@ -11,15 +11,12 @@ import 'widgets/recording_clock.dart';
 import 'widgets/session_hero_card.dart';
 import 'widgets/session_markers_card.dart';
 import 'widgets/session_metrics.dart';
+import 'widgets/session_quality_hint.dart';
 import 'widgets/session_upload_status.dart';
 
 class SessionScreen extends StatelessWidget {
   const SessionScreen({super.key, required this.controller});
   final RecordingController controller;
-
-  /// EDA at or below this reads as "no skin contact" (the device reports
-  /// about 0.03 µS when the electrodes touch nothing).
-  static const _noContactEda = 0.05;
 
   @override
   Widget build(BuildContext context) {
@@ -70,16 +67,10 @@ class SessionScreen extends StatelessWidget {
           ],
           SessionHeroCard(controller: c),
           const SizedBox(height: KuuSpacing.md),
-          if (eda != null && eda <= _noContactEda) ...[
-            const SessionHint(
-              icon: Icons.touch_app_outlined,
-              color: KuuColor.stateAlert,
-              text:
-                  'La EDA casi no marca: puede que el sensor no esté tocando bien la piel. '
-                  'Ajústalo en la yema de los dedos.',
-            ),
-            const SizedBox(height: KuuSpacing.md),
-          ],
+          SessionQualityHint(
+            quality: c.liveQuality,
+            recording: c.isRecording,
+          ),
           Row(
             children: [
               Expanded(

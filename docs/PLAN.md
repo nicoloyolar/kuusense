@@ -67,6 +67,17 @@
 
 **Listo cuando:** el NNA hace el ciclo completo (check-in, estrategia y check-out) y el tutor recibe la notificación.
 
+## Fase 3a: Base del modelo de IA (adelantada, 14-12-2026)
+**Objetivo:** dejar lista la base que necesita cualquier modelo, mientras la Fase 2 espera definiciones de la clienta.
+
+1. **Calidad de señal** — hecho 14-12-2026: `quality.dart` y `make quality`; el teléfono la calcula al grabar y avisa al tutor; la web la muestra en el detalle de sesión y la incluye en la exportación. Análisis de las 6 sesiones de prueba: con el sensor en brazo o muñeca la EDA no se mide; en el dedo sí. Reglas y web publicadas en kuusense-cl el 17-12-2026. Las sesiones antiguas (pruebas de funcionamiento) se dejan sin calidad guardada: la web la calcula al vuelo.
+2. Indicadores por ventana (EDA tónica y fásica, pulso y variabilidad, movimiento, temperatura).
+3. Línea base personal y semáforo v0 con reglas, con el modelo intercambiable.
+4. Evaluación offline contra las marcas de los tutores.
+5. Calidad e indicadores en la exportación del dataset.
+- **En pausa desde el 22-12-2026** (pasos 2 a 5): la app se entregó y se capacitó a las clientas el 21-12. Ellas harán pruebas con adultos y definirán cómo etiquetar los eventos y los tipos de casos. Se retoma con su feedback; mientras tanto, solo se revisa la calidad de las sesiones que lleguen.
+- Pendiente: prueba de sitios de colocación del sensor; decidir si la detección corre en el teléfono o en la nube, y quién construye el modelo final.
+
 ## Fase 3: Monitoreo en tiempo real y alertas
 **Objetivo:** el semáforo del NNA y la alerta de pre-crisis (Fase 2 CORFO).
 

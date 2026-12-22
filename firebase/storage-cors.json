@@ -1,6 +1,6 @@
 [
   {
-    "origin": ["https://kuusense-test.web.app", "https://kuusense-test.firebaseapp.com", "http://localhost:5050"],
+    "origin": ["https://kuusense-cl.web.app", "https://kuusense-cl.firebaseapp.com", "http://localhost:5050"],
     "method": ["GET"],
     "responseHeader": ["Content-Type"],
     "maxAgeSeconds": 3600

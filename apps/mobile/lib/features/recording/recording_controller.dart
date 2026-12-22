@@ -55,6 +55,9 @@ class RecordingController extends ChangeNotifier {
   Future<void> connect(DiscoveredEmotiBit device) async {
     await disconnect();
     deviceLostMessage = null;
+    // A new connection usually means the sensor was just put on: settling
+    // starts again. Reconnections during a recording keep the monitor.
+    _liveQuality = SignalQualityMonitor();
     _attach(await EmotiBitHost.connect(device));
     unawaited(LastEmotiBit.save(device));
   }
@@ -260,8 +263,15 @@ class RecordingController extends ChangeNotifier {
   bool _dirty = false;
   Timer? _uiTimer;
 
+  SignalQualityMonitor? _liveQuality;
+
+  /// Signal quality of the last seconds (the 10 s window being filled), or
+  /// null before data arrives. Drives the "sensor not touching" hints.
+  QualityWindow? get liveQuality => _liveQuality?.current;
+
   void _onPacket(EmotiBitPacket p) {
     _recorder?.add(p);
+    _liveQuality?.add(p, DateTime.now().millisecondsSinceEpoch);
     final values = p.values;
     if (values.isEmpty) return;
     latest[p.typeTag] = values.last;
@@ -421,7 +431,7 @@ class RecordingController extends ChangeNotifier {
       ..endReason = reason
       ..packetCount = rec.packetCount
       ..streams = streams
-      ..stats = rec.preview.statsJson();
+      ..stats = rec.statsJson();
     await _saveMeta();
     uploads.activeSessionId = null;
     await BackgroundRecording.end();

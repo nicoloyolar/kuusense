@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import { initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
-import { logger } from 'firebase-functions';
+import { logger, setGlobalOptions } from 'firebase-functions';
 import { defineSecret } from 'firebase-functions/params';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import nodemailer from 'nodemailer';
@@ -16,6 +16,11 @@ import { renderEmail, withSpanish } from './src/emails.js';
 import { decide } from './src/throttle.js';
 
 initializeApp();
+
+// Santiago, Chile. Must match `functionsRegion` in
+// packages/kuusense_firebase/lib/src/bootstrap.dart.
+const REGION = 'southamerica-west1';
+setGlobalOptions({ region: REGION });
 
 const smtpPassword = defineSecret('SMTP_PASSWORD');
 const SENDER = 'no-reply@kuusense.cl';
